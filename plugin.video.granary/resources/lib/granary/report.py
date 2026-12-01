@@ -43,6 +43,30 @@ def kodi_debug_on():
 def set_kodi_debug(on):
     _jsonrpc("Settings.SetSettingValue", setting="debug.showloginfo", value=bool(on))
     ku.set_setting("debug_log", "true" if on else "false")
+    # Kodi saves this setting to disk only on a clean exit; Android often
+    # kills Kodi instead, so a "turn off" can come back on the next start.
+    # Remember the wish; the service re-applies it at start-up.
+    ku.set_setting("debug_off_wanted", "false" if on else "true")
+
+
+def enforce_debug_off():
+    """Called by the service at start-up. Returns True if it had to act."""
+    if not ku.setting_bool("debug_off_wanted"):
+        return False
+    if kodi_debug_on():
+        set_kodi_debug(False)
+        ku.notify("Kodi's debug logging was back on, so Granary turned it off again")
+        return True
+    # It stayed off across a restart: Kodi saved it, nothing more to do.
+    ku.set_setting("debug_off_wanted", "false")
+    return False
+
+
+def turn_off_debug():
+    """Settings > Help > Turn off Kodi debug logging."""
+    set_kodi_debug(False)
+    ku.set_setting("report_debug_by_us", "false")
+    ku.notify("Kodi debug logging is off")
 
 
 # ------------------------------------------------------------------ gathering the log

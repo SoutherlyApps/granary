@@ -203,6 +203,21 @@
                     <data>RunPlugin(plugin://plugin.video.granary/?action=report)</data>
                     <control type="button" format="action"><close>true</close></control>
                 </setting>
+                <setting id="check_updates" type="action" label="30409" help="30410">
+                    <level>0</level>
+                    <data>RunPlugin(plugin://plugin.video.granary/?action=check_updates)</data>
+                    <control type="button" format="action"><close>true</close></control>
+                </setting>
+                <setting id="debug_off" type="action" label="30406" help="30407">
+                    <level>0</level>
+                    <data>RunPlugin(plugin://plugin.video.granary/?action=debug_off)</data>
+                    <control type="button" format="action"><close>true</close></control>
+                </setting>
+                <setting id="debug_off_wanted" type="boolean" label="30408">
+                    <level>4</level>
+                    <default>false</default>
+                    <control type="toggle"/>
+                </setting>
                 <setting id="report_url" type="string" label="30403" help="30404">
                     <level>3</level>
                     <default/>

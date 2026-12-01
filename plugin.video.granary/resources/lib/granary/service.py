@@ -203,7 +203,15 @@ def run():
     ku.log("service started (v%s)" % ku.version())
     monitor = xbmc.Monitor()
     player = GranaryPlayer()
+    debug_check_at = time.time() + 15  # let Kodi finish starting up
     while not monitor.abortRequested():
+        if debug_check_at and time.time() >= debug_check_at:
+            debug_check_at = None
+            try:
+                from granary import report
+                report.enforce_debug_off()
+            except Exception as exc:  # noqa: BLE001 - never let this stop the service
+                ku.log("debug check failed: %s" % exc)
         s = player.session
         if s and s.check_start_at and time.time() >= s.check_start_at:
             s.check_start_at = None

@@ -281,3 +281,23 @@ msgstr ""
 msgctxt "#30405"
 msgid "Debug logging was turned on for a report"
 msgstr ""
+
+msgctxt "#30406"
+msgid "Turn off Kodi debug logging"
+msgstr ""
+
+msgctxt "#30407"
+msgid "Hides the technical text at the top of the screen. Granary turns it on only when you ask while reporting a problem."
+msgstr ""
+
+msgctxt "#30408"
+msgid "Debug logging should stay off"
+msgstr ""
+
+msgctxt "#30409"
+msgid "Check for Granary updates"
+msgstr ""
+
+msgctxt "#30410"
+msgid "Kodi checks for updates about once a day. This checks now; a new version installs by itself."
+msgstr ""

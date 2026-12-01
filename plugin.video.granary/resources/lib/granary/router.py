@@ -402,11 +402,18 @@ def run(argv):
     ku.debug("route %s %s" % (action, ctx.params))
 
     # Menu entries that open dialogs: close the (empty) listing first.
-    if action in ("login", "logout", "profile", "settings", "sort", "report"):
+    if action in ("login", "logout", "profile", "settings", "sort", "report", "debug_off",
+                  "check_updates"):
         _end_if_listing(ctx)
         if action == "report":
             from granary import report
             report.run()
+        elif action == "check_updates":
+            xbmc.executebuiltin("UpdateAddonRepos")
+            ku.notify("Checking for Granary updates... Kodi installs a new version by itself.")
+        elif action == "debug_off":
+            from granary import report
+            report.turn_off_debug()
         elif action == "sort":
             choose_sort(ctx)
         elif action == "login":

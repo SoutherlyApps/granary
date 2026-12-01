@@ -133,5 +133,36 @@ class ReportFlow(unittest.TestCase):
         self.assertEqual(xbmcaddon.SETTINGS["report_debug_by_us"], "false")
 
 
+class DebugStaysOff(unittest.TestCase):
+    """Kodi only saves settings on a clean exit; on Android it is often killed,
+    so a "turn off debug logging" could come back on the next start."""
+
+    def test_turned_off_again_after_restart_then_forgotten(self):
+        report.set_kodi_debug(True)
+        self.assertEqual(xbmcaddon.SETTINGS["debug_off_wanted"], "false")
+        report.set_kodi_debug(False)
+        self.assertEqual(xbmcaddon.SETTINGS["debug_off_wanted"], "true")
+        # Kodi was killed and came back with the old saved value.
+        xbmc.JSONRPC_SETTINGS["debug.showloginfo"] = True
+        del xbmcgui.NOTIFICATIONS[:]
+        self.assertTrue(report.enforce_debug_off())
+        self.assertFalse(xbmc.JSONRPC_SETTINGS["debug.showloginfo"])
+        self.assertIn("turned it off again", xbmcgui.NOTIFICATIONS[-1][1])
+        # Next start: it stayed off, so Granary stops watching.
+        self.assertFalse(report.enforce_debug_off())
+        self.assertEqual(xbmcaddon.SETTINGS["debug_off_wanted"], "false")
+        # Later turned on on purpose (e.g. in Kodi's own settings): left alone.
+        xbmc.JSONRPC_SETTINGS["debug.showloginfo"] = True
+        self.assertFalse(report.enforce_debug_off())
+        self.assertTrue(xbmc.JSONRPC_SETTINGS["debug.showloginfo"])
+
+    def test_settings_button(self):
+        xbmc.JSONRPC_SETTINGS["debug.showloginfo"] = True
+        from granary import router
+        router.run(["plugin://plugin.video.granary/", "-1", "?action=debug_off"])
+        self.assertFalse(xbmc.JSONRPC_SETTINGS["debug.showloginfo"])
+        self.assertEqual(xbmcaddon.SETTINGS["debug_off_wanted"], "true")
+
+
 if __name__ == "__main__":
     unittest.main()
