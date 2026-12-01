@@ -154,10 +154,14 @@ test("excerpt: Granary lines and Granary tracebacks only, Android tracebacks joi
     L("41.000", "3", "warning", "CCurlFile::Stat - something near Granary"),
     L("42.000", "1", "error", "CSomething: an error near Granary activity"),
     L("50.000", "4", "error", "GetDirectory - Error getting plugin://plugin.video.granary/?action=report"),
+    L("51.000", "4", "debug", "CPythonInvoker(40): /storage/.kodi/addons/plugin.video.granary"),
+    L("05.000", "5", "error", "CCurlFile::Open - <https://r.aussieaddons.com/repository/matrix/addons.xml.md5> Failed with code 0:"),
+    L("06.000", "5", "error", "CCurlFile::Open - <https://<silo-server>/api/v2/stream/abc?st=<token>> Failed with code 0:"),
   ].join("\n");
   const ex = excerpt(log);
-  assert.doesNotMatch(ex, /themoviedb|vfs\.libarchive/);
-  assert.doesNotMatch(ex, /action=report/);
+  assert.doesNotMatch(ex, /themoviedb|vfs\.libarchive|aussieaddons/);
+  assert.match(ex, /<silo-server>\/api\/v2\/stream/);
+  assert.doesNotMatch(ex, /action=report|CPythonInvoker/);
   assert.match(ex, /route play/);
   assert.match(ex, /\(traceback, joined\)\nTraceback \(most recent call last\):\n {2}File ".*granary\/player\.py", line 10, in play\nValueError: boom/);
   assert.match(ex, /CCurlFile::Stat/);

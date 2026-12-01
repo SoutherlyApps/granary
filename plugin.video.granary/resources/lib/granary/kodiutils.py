@@ -113,6 +113,15 @@ def client(st=None):
     return SiloClient(st, verify_ssl=setting_bool("verify_ssl"), log=debug, device_name=device_name())
 
 
+def jsonrpc(method, **params):
+    """Call Kodi's JSON-RPC interface from Python; returns the result or None."""
+    raw = xbmc.executeJSONRPC(json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}))
+    try:
+        return json.loads(raw).get("result")
+    except (TypeError, ValueError, AttributeError):
+        return None
+
+
 def notify(msg, icon=xbmcgui.NOTIFICATION_INFO, ms=4000):
     xbmcgui.Dialog().notification(NAME, msg, icon, ms)
 

@@ -23,7 +23,8 @@ RULES = [
     (re.compile(r"\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b", re.I), "<mac>"),
     # Home folders: C:\Users\Name\..., /home/name/..., /Users/name/...
     (re.compile(r"([A-Za-z]:\\\\?Users\\\\?)[^\\/\s]+", re.I), r"\1<user>"),
-    (re.compile(r"(/(?:home|Users)/)[^/\s]+"), r"\1<user>"),
+    # ...but only real paths, not URL paths such as /api/v2/home/sections.
+    (re.compile(r"(?<![\w./:-])(/(?:home|Users)/)[^/\s]+"), r"\1<user>"),
 ]
 
 
@@ -50,8 +51,17 @@ def clean(text, server_url="", names=()):
         name = (name or "").strip()
         # Skip very short or generic names that would mangle ordinary words.
         if len(name) >= 3 and name.lower() not in ("kodi", "admin", "user", "main", "default", "silo", "home"):
-            out = re.sub(r"(?<![A-Za-z0-9])" + re.escape(name) + r"(?![A-Za-z0-9])", "<user>", out, flags=re.I)
+            pat = re.compile(r"(?<![A-Za-z0-9])" + re.escape(name) + r"(?![A-Za-z0-9])", re.I)
+            # Not inside web addresses: Silo's API paths and add-on repository
+            # hosts (e.g. /home/sections, <owner>.github.io) are not personal,
+            # and rewriting them makes the log misleading.
+            parts = URL_RE.split(out)
+            out = "".join(p if i % 2 else pat.sub("<user>", p) for i, p in enumerate(parts))
     return out
+
+
+# A web address, including placeholders already put in by the rules above.
+URL_RE = re.compile(r"([a-z][a-z0-9+.-]*://(?:<[a-z-]+>|[^\s\"'<>|])+)", re.I)
 
 
 def tail(text, max_bytes):

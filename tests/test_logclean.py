@@ -37,6 +37,13 @@ class Clean(unittest.TestCase):
         self.assertIn("Kodi 22.0 (22.0.0) Git:20261101 on Android 11", self.out)
         self.assertIn("10.1.x.x", self.out)
 
+    def test_names_not_replaced_inside_urls(self):
+        out = logclean.clean("GET https://silo.example.com/api/v2/home/sections?x=1 and https://sections.github.io/a "
+                             "signed in as Sections", "https://silo.example.com", ["sections"])
+        self.assertIn("https://<silo-server>/api/v2/home/sections?x=1", out)
+        self.assertIn("https://sections.github.io/a", out)
+        self.assertIn("signed in as <user>", out)
+
     def test_short_names_left_alone(self):
         self.assertIn("message", logclean.clean("a message for me", "", ["me"]))
 

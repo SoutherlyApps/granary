@@ -133,6 +133,39 @@ class ReportFlow(unittest.TestCase):
         self.assertEqual(xbmcaddon.SETTINGS["report_debug_by_us"], "false")
 
 
+class SubtitlePick(unittest.TestCase):
+    """Issue #3: 8 added subtitle files + 2 embedded German tracks; Kodi lists
+    the added files first, so position arithmetic picked German."""
+
+    KODI = ([{"index": i, "language": lang, "name": "granary %d (External)" % i}
+             for i, lang in enumerate(["ara", "dan", "ger", "eng", "spa", "fre", "jpn", "dut"])]
+            + [{"index": 8, "language": "ger", "name": "PGS"}, {"index": 9, "language": "ger", "name": "VobSub"}])
+
+    def setUp(self):
+        from granary import service
+        self.player = service.GranaryPlayer()
+
+    def test_added_file_matched_by_name(self):
+        t = self.player.pick_subtitle({"mode": "added", "ord": 3}, self.KODI)
+        self.assertEqual((t["index"], t["language"]), (3, "eng"))
+
+    def test_order_does_not_matter(self):
+        shuffled = list(reversed(self.KODI))
+        for i, t in enumerate(shuffled):
+            t = dict(t, index=i)
+            shuffled[i] = t
+        t = self.player.pick_subtitle({"mode": "added", "ord": 3}, shuffled)
+        self.assertEqual(t["language"], "eng")
+        self.assertEqual(t["name"], "granary 3 (External)")
+
+    def test_embedded_by_position_among_own_streams(self):
+        t = self.player.pick_subtitle({"mode": "embedded", "ord": 1}, self.KODI)
+        self.assertEqual((t["index"], t["name"]), (9, "VobSub"))
+
+    def test_no_match_leaves_kodi_alone(self):
+        self.assertIsNone(self.player.pick_subtitle({"mode": "added", "ord": 12}, self.KODI))
+
+
 class DebugStaysOff(unittest.TestCase):
     """Kodi only saves settings on a clean exit; on Android it is often killed,
     so a "turn off debug logging" could come back on the next start."""

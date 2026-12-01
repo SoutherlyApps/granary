@@ -1,6 +1,7 @@
 """Background service: reports playback progress and stop to Silo so resume
 points, watched status and Continue Watching stay in sync."""
 
+import re
 import threading
 import time
 import uuid
@@ -132,28 +133,61 @@ class GranaryPlayer(xbmc.Player):
             except RuntimeError as exc:
                 ku.log("seek failed: %s" % exc)
 
+    def _kodi_subtitles(self):
+        """Kodi's own subtitle list: [{index, language, name, ...}], or [] if unavailable."""
+        players = ku.jsonrpc("Player.GetActivePlayers") or []
+        pid = next((p.get("playerid") for p in players if p.get("type") == "video"), 1)
+        props = ku.jsonrpc("Player.GetProperties", playerid=pid, properties=["subtitles"]) or {}
+        return sorted(props.get("subtitles") or [], key=lambda t: t.get("index", 0))
+
+    def pick_subtitle(self, sub, kodi_subs):
+        """Find the Kodi subtitle stream for Granary's choice.
+
+        Kodi's order mixes embedded and added files (it differs between
+        versions), so match by name instead of position: Kodi names each
+        file Granary added after it, e.g. "granary 3 (External)" for
+        granary.3.eng.vtt; the file's own streams are everything else, in
+        stream order.
+        """
+        def added_no(t):
+            m = re.match(r"\s*granary\s+(\d+)\b", t.get("name") or "", re.I)
+            return int(m.group(1)) if m else None
+
+        if sub["mode"] == "added":
+            for t in kodi_subs:
+                if added_no(t) == int(sub["ord"]):
+                    return t
+        elif sub["mode"] == "embedded":
+            own = [t for t in kodi_subs if added_no(t) is None and "(external)" not in (t.get("name") or "").lower()]
+            if 0 <= int(sub["ord"]) < len(own):
+                return own[int(sub["ord"])]
+        return None
+
     def apply_tracks(self, s):
-        """Apply the audio/subtitle choice made in "Play edition / version..."."""
+        """Apply the audio/subtitle choice (yours, or your Silo profile's)."""
         try:
             if s.audio_index is not None:
                 if s.audio_index < len(self.getAvailableAudioStreams()):
                     self.setAudioStream(int(s.audio_index))
+                    ku.log("audio: stream %d" % int(s.audio_index))
             sub = s.subtitle
             if not sub:
                 return
             if sub["mode"] == "off":
                 self.showSubtitles(False)
+                ku.log("subtitles: off")
                 return
-            total = len(self.getAvailableSubtitleStreams())
-            if sub["mode"] == "embedded":
-                idx = int(sub["ord"])
-            else:
-                # Kodi appends the files we added after the file's own streams.
-                idx = total - s.added_subtitles + int(sub["ord"])
-            if 0 <= idx < total:
-                self.setSubtitleStream(idx)
-                self.showSubtitles(True)
-        except (RuntimeError, ValueError, KeyError) as exc:
+            kodi_subs = self._kodi_subtitles()
+            ku.log("subtitles in Kodi: %s" % ", ".join(
+                "%s=%s/%s" % (t.get("index"), t.get("language") or "?", t.get("name") or "") for t in kodi_subs))
+            match = self.pick_subtitle(sub, kodi_subs)
+            if match is None:
+                ku.log("subtitles: no match for %s, leaving Kodi's choice" % sub)
+                return
+            self.setSubtitleStream(int(match["index"]))
+            self.showSubtitles(True)
+            ku.log("subtitles: chose %s (%s, %s) for %s" % (match["index"], match.get("language"), match.get("name"), sub))
+        except (RuntimeError, ValueError, KeyError, TypeError) as exc:
             ku.log("could not apply track choice: %s" % exc)
 
     # -------------------------------------------------------------- callbacks

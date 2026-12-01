@@ -39,8 +39,16 @@ export function validate(form) {
 const STAMP = /^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+)\s+T:(\d+)\s+(\w+)\s+<(\w+)>:\s?(.*)$/;
 const GRANARY = /plugin\.video\.granary|\[granary|granary/i;
 const MENU_NOISE = /GetDirectory.*plugin:\/\/plugin\.video\.granary\/\?action=(report|settings|login|logout|profile|sort)\b/;
-const PLAYBACK = /(CVideoPlayer|VideoPlayer::OpenFile|CDVDDemuxFFmpeg|CCurlFile|InputStream|Playback failed|CPlayerCoreFactory)/;
+const PLAYBACK = /(CVideoPlayer|VideoPlayer::OpenFile|CDVDDemuxFFmpeg|InputStream|Playback failed)/;
+// Debug-level lines are only kept when they are Granary's own or one of
+// these kinds (stream lists, added subtitle languages, seeks).
+const USEFUL_DEBUG = /\[plugin\.video\.granary\]|CDVDDemuxFFmpeg|GetExternalStreamDetailsFromFilename|SeekTime|demuxer seek/;
+// Network errors only matter when they involve the Silo server (other
+// add-ons' repository checks fail all the time).
+const SILO_HTTP = /CCurlFile.*(<silo-server>|\/api\/v2\/)/;
 const NEAR_MS = 10000;
+// Kodi's own debug chatter that only mentions Granary's path or URL.
+const KODI_NOISE = /CPythonInvoker|CScriptRunner|onExecutionDone|SetLastUsed|LanguageInvoker|Loading settings for|InitCurrentItem|UPNP::BuildObject|CAddonDatabase|Thread (ScriptObs|LanguageInvoker)/;
 
 function parse(log) {
   const entries = [];
@@ -86,7 +94,8 @@ export function excerpt(log, maxChars = 40000) {
     blocks.set(i, { granary: GRANARY.test(body), text: head + "\n" + body });
   }
   // 2. When was Granary active?
-  const granaryTimes = entries.filter((e) => GRANARY.test(e.text) && !MENU_NOISE.test(e.text) && !isNaN(e.time)).map((e) => e.time);
+  const granaryTimes = entries.filter((e) => GRANARY.test(e.text) && !MENU_NOISE.test(e.text) && !KODI_NOISE.test(e.text) &&
+    !isNaN(e.time)).map((e) => e.time);
   const nearGranary = (t) => !isNaN(t) && granaryTimes.some((g) => Math.abs(g - t) <= NEAR_MS);
   // 3. Pick lines.
   const keep = [];
@@ -95,8 +104,9 @@ export function excerpt(log, maxChars = 40000) {
       if (blocks.get(i).granary) keep.push(blocks.get(i).text);
       return;
     }
-    if (inBlock.has(i) || MENU_NOISE.test(e.text)) return;
-    if (GRANARY.test(e.text) || PLAYBACK.test(e.text) ||
+    if (inBlock.has(i) || MENU_NOISE.test(e.text) || KODI_NOISE.test(e.text)) return;
+    if (e.level === "debug" && !USEFUL_DEBUG.test(e.text)) return;
+    if (GRANARY.test(e.text) || PLAYBACK.test(e.text) || SILO_HTTP.test(e.text) ||
         ((e.level === "error" || e.level === "warning") && nearGranary(e.time))) keep.push(e.raw);
   });
   let text = keep.join("\n");

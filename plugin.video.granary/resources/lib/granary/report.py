@@ -28,11 +28,7 @@ ACTION_SELECT = (7, 100)
 
 # ------------------------------------------------------------------ Kodi debug logging
 def _jsonrpc(method, **params):
-    raw = xbmc.executeJSONRPC(json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}))
-    try:
-        return json.loads(raw).get("result")
-    except (TypeError, ValueError):
-        return None
+    return ku.jsonrpc(method, **params)
 
 
 def kodi_debug_on():

@@ -429,10 +429,13 @@ class GranaryEndToEnd(unittest.TestCase):
         self.assertEqual(pending["subtitle"], {"mode": "added", "ord": 0})
         player = service.GranaryPlayer()
         xbmc.Player.file, xbmc.Player.playing, xbmc.Player.position = li.path, True, 0.0
-        xbmc.Player.AUDIO, xbmc.Player.SUBS, xbmc.Player.CALLS = ["eng", "fra"], ["eng", "eng"], []
+        xbmc.Player.AUDIO, xbmc.Player.CALLS = ["eng", "fra"], []
+        # Kodi lists the added file first, then the file's own stream.
+        xbmc.KODI_SUBTITLES[:] = [{"index": 0, "language": "eng", "name": "granary 0 (External)"},
+                                  {"index": 1, "language": "eng", "name": "SUBRIP"}]
         player.onAVStarted()
         self.assertIn(("setAudioStream", 1), xbmc.Player.CALLS)
-        self.assertIn(("setSubtitleStream", 1), xbmc.Player.CALLS)   # after the 1 embedded stream
+        self.assertIn(("setSubtitleStream", 0), xbmc.Player.CALLS)
         xbmc.Player.playing = False
         player.onPlayBackStopped()
 
