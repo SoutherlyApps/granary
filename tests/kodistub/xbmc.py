@@ -117,6 +117,10 @@ class Player(object):
     def getAvailableSubtitleStreams(self):
         return list(Player.SUBS)
 
+    def seekTime(self, t):
+        Player.CALLS.append(("seekTime", t))
+        Player.position = t
+
     def setAudioStream(self, i):
         Player.CALLS.append(("setAudioStream", i))
 

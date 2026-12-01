@@ -20,6 +20,10 @@ class Ctx(object):
         self.base = argv[0]
         self.handle = int(argv[1]) if len(argv) > 1 and argv[1].lstrip("-").isdigit() else -1
         self.params = dict(parse_qsl((argv[2] if len(argv) > 2 else "").lstrip("?")))
+        # Kodi 19+ adds "resume:true"/"resume:false" when it has already asked
+        # the user (its own resume dialog for items with a resume point).
+        extra = argv[3] if len(argv) > 3 else ""
+        self.kodi_resume = True if extra == "resume:true" else False if extra == "resume:false" else None
         self.client = ku.client()
 
     def p(self, key, default=None):
@@ -378,7 +382,8 @@ def set_flag(ctx, kind):
 
 def play(ctx):
     from granary import player
-    player.play(ctx.handle, ctx.p("id"), ask=ctx.p("ask") == "1", start=ctx.p("start"))
+    player.play(ctx.handle, ctx.p("id"), ask=ctx.p("ask") == "1", start=ctx.p("start"),
+                kodi_resume=ctx.kodi_resume)
 
 
 ROUTES = {

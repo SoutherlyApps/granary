@@ -11,6 +11,7 @@ from granary import kodiutils as ku
 from granary.api import SiloError
 
 REPORT_EVERY = 10.0  # seconds
+START_CHECK_DELAY = 4.0  # seconds after playback starts
 
 
 def _base(url):
@@ -26,6 +27,10 @@ class Session(object):
         self.audio_index = pending.get("audio_index")
         self.subtitle = pending.get("subtitle")
         self.added_subtitles = int(pending.get("added_subtitles") or 0)
+        self.expected_start = float(pending.get("expected_start") or 0)
+        # Kodi applies its own resume seek just after playback starts, so
+        # check the position a few seconds later.
+        self.check_start_at = time.time() + START_CHECK_DELAY if self.expected_start >= 5 else None
         self.sequence = 0
         self.position = 0.0
         self.paused = False
@@ -108,6 +113,25 @@ class GranaryPlayer(xbmc.Player):
         if xbmc.getInfoLabel("Container.FolderPath").startswith("plugin://plugin.video.granary/"):
             xbmc.executebuiltin("Container.Refresh")
 
+    def fix_start(self, s):
+        """Make sure playback starts where Granary asked (the resume point).
+
+        Kodi can override StartOffset with its own stored bookmark, and a
+        seek issued while a large file is still opening can land on 0.
+        """
+        want = s.expected_start
+        if want < 5:
+            return
+        now = self._now()
+        if now is None:
+            return
+        if abs(now - want) > 10:
+            ku.log("start position %.1f s, expected %.1f s: seeking" % (now, want))
+            try:
+                self.seekTime(want)
+            except RuntimeError as exc:
+                ku.log("seek failed: %s" % exc)
+
     def apply_tracks(self, s):
         """Apply the audio/subtitle choice made in "Play edition / version..."."""
         try:
@@ -147,7 +171,7 @@ class GranaryPlayer(xbmc.Player):
         if self.session:
             self.finish()
         self.session = Session(pending)
-        ku.debug("tracking session %s" % self.session.id)
+        ku.log("tracking session %s" % self.session.id)
         self.apply_tracks(self.session)
         self.report(force=True)
 
@@ -180,6 +204,10 @@ def run():
     monitor = xbmc.Monitor()
     player = GranaryPlayer()
     while not monitor.abortRequested():
+        s = player.session
+        if s and s.check_start_at and time.time() >= s.check_start_at:
+            s.check_start_at = None
+            player.fix_start(s)
         if player.session:
             if player.isPlaying():
                 with player.lock:

@@ -1,11 +1,9 @@
 import os
 
-LOGPATH = os.environ.get("GRANARY_TEST_LOGPATH", "/tmp/granary-test-logs")
-
 
 def translatePath(p):
     if p.startswith("special://logpath"):
-        return LOGPATH + p[len("special://logpath"):]
+        return os.environ.get("GRANARY_TEST_LOGPATH", "/tmp/granary-test-logs") + p[len("special://logpath"):]
     return p
 
 

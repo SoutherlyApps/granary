@@ -218,7 +218,7 @@ def download_subtitles(client, subs):
     return out
 
 
-def resume_position(detail, start_param):
+def resume_position(detail, start_param, kodi_resume=None):
     if start_param is not None:
         try:
             return float(start_param)
@@ -226,6 +226,9 @@ def resume_position(detail, start_param):
             return 0.0
     ud = detail.get("user_data") or {}
     pos = float(ud.get("position_seconds") or detail.get("position_seconds") or 0)
+    if kodi_resume is not None:
+        # Kodi already showed its own "Resume from ..." dialog: don't ask twice.
+        return pos if kodi_resume else 0.0
     if pos < 10 or ud.get("played") and not ud.get("is_in_progress"):
         return 0.0
     mode = ku.setting_int("resume_mode", 0)
@@ -239,7 +242,7 @@ def resume_position(detail, start_param):
     return pos if choice == 0 else 0.0
 
 
-def play(handle, content_id, ask=False, start=None):
+def play(handle, content_id, ask=False, start=None, kodi_resume=None):
     client = ku.client()
     try:
         detail = client.item(content_id, image_size=ku.image_size())
@@ -273,7 +276,7 @@ def play(handle, content_id, ask=False, start=None):
         if cancelled:
             return _fail(handle)
 
-    position = resume_position(detail, start)
+    position = resume_position(detail, start, kodi_resume)
     if position is None:
         return _fail(handle)
     # A resume point from a longer cut must not overshoot a shorter one.
@@ -340,13 +343,24 @@ def play(handle, content_id, ask=False, start=None):
     tag = li.getVideoInfoTag()
     if edition["label"] != pb.STANDARD_EDITION or len(eds) > 1:
         tag.setTitle("%s (%s)" % (detail.get("title") or "", edition["label"]))
-    tag.setResumePoint(0.0, 0.0)
+    # When Kodi was told "resume" by its own dialog it seeks to the resolved
+    # item's resume point (falling back to its own, possibly stale, bookmark
+    # when that is empty), so hand it ours. Otherwise clear it, so StartOffset
+    # is the only seek.
+    duration = float(version.get("duration") or detail.get("duration_seconds") or 0)
+    if kodi_resume and plan["start_offset"] > 0:
+        tag.setResumePoint(plan["start_offset"], duration or plan["start_offset"] + 1)
+    else:
+        tag.setResumePoint(0.0, 0.0)
 
     ku.set_pending({
         "session_id": plan["session_id"],
         "content_id": detail.get("content_id"),
         "url": plan["url"],
         "timeline_offset": plan["timeline_offset"],
+        # Where Kodi's clock should be once playback starts; the service
+        # corrects it if Kodi started somewhere else.
+        "expected_start": plan["start_offset"],
         "duration": float(version.get("duration") or detail.get("duration_seconds") or 0),
         "audio_index": audio_target,
         "subtitle": sub_target,

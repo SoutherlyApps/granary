@@ -40,12 +40,15 @@ PASS = os.environ.get("SILO_PASS", "")
 PROFILE_DIR = os.environ["GRANARY_TEST_PROFILE"]
 
 
-def run(action=None, **params):
+def run(action=None, _argv3=None, **params):
     xbmcplugin.reset()
     q = {"action": action} if action else {}
     q.update(params)
     from urllib.parse import urlencode
-    router.run(["plugin://plugin.video.granary/", "1", "?" + urlencode(q)])
+    argv = ["plugin://plugin.video.granary/", "1", "?" + urlencode(q)]
+    if _argv3:
+        argv.append(_argv3)   # what Kodi adds after its own resume dialog
+    router.run(argv)
     return xbmcplugin.DIR
 
 
@@ -296,6 +299,55 @@ class GranaryEndToEnd(unittest.TestCase):
         player.onPlayBackEnded()
         d = admin_call("GET", "/catalog/items/" + ep, token=self.token, profile=self.profile)
         self.assertTrue((d.get("user_data") or {}).get("played") or (d.get("user_state") or {}).get("played"))
+
+    def test_17_kodi_resume_dialog_is_respected(self):
+        """Issue #2: Kodi asks "Resume from ..." itself for items with a resume
+        point and passes resume:true/false; Granary must not ask again, must
+        give Kodi the right resume point, and fix the start if Kodi lands elsewhere."""
+        from granary.api import SiloClient
+        import uuid
+        client = SiloClient(ku.state())
+        fid = client.item("movie-tmdb-900002")["playback_variants"][0]["default_file_id"]
+        from granary import playback as pb
+        plan = pb.resolve_plan(client.playback_start(pb.build_start_request(fid, ku.state().get("profile_id"), {},
+                                                                            start_position=0)), client.absolute)
+        client.playback_progress(plan["session_id"], 1, 15.0, False)
+        client.playback_stop(plan["session_id"], str(uuid.uuid4()), 2, 15.0, False)
+
+        answer()
+        run("play", _argv3="resume:true", id="movie-tmdb-900002")
+        self.assertFalse([s for s in xbmcgui.SHOWN if s[0] == "contextmenu"], "asked to resume twice")
+        ok, li = xbmcplugin.RESOLVED[-1]
+        self.assertTrue(ok)
+        self.assertAlmostEqual(li.tag.data["resumepoint"][0], 15.0, delta=1)
+        self.assertAlmostEqual(float(li.getProperty("StartOffset")), 15.0, delta=1)
+        pending = ku.peek_pending()
+        self.assertAlmostEqual(pending["expected_start"], 15.0, delta=1)
+
+        # Kodi started at 0 anyway (stale bookmark / seek failure): the service corrects it.
+        player = service.GranaryPlayer()
+        xbmc.Player.file, xbmc.Player.playing, xbmc.Player.position, xbmc.Player.CALLS = li.path, True, 0.4, []
+        player.onAVStarted()
+        self.assertIsNotNone(player.session.check_start_at)
+        player.fix_start(player.session)
+        seeks = [c for c in xbmc.Player.CALLS if c[0] == "seekTime"]
+        self.assertEqual(len(seeks), 1)
+        self.assertAlmostEqual(seeks[0][1], 15.0, delta=1)
+        # Already in the right place: no extra seek.
+        xbmc.Player.CALLS = []
+        player.fix_start(player.session)
+        self.assertEqual(xbmc.Player.CALLS, [])
+        xbmc.Player.playing = False
+        player.onPlayBackStopped()
+
+        answer()
+        run("play", _argv3="resume:false", id="movie-tmdb-900002")
+        self.assertFalse([s for s in xbmcgui.SHOWN if s[0] == "contextmenu"])
+        ok, li = xbmcplugin.RESOLVED[-1]
+        self.assertEqual(li.getProperty("StartOffset"), "")
+        self.assertEqual(li.tag.data["resumepoint"], (0.0, 0.0))
+        self.assertEqual(ku.peek_pending()["expected_start"], 0.0)
+        ku.take_pending()
 
     # ------------------------------------------------------------ phase 3
     def test_20_favorites_add_list_remove(self):
