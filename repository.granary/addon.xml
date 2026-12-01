@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<addon id="repository.granary" name="Granary repository" version="1.0.0" provider-name="andrewf13">
+    <extension point="xbmc.addon.repository" name="Granary repository">
+        <dir>
+            <info compressed="false">https://andrewf13.github.io/granary/repo/addons.xml</info>
+            <checksum>https://andrewf13.github.io/granary/repo/addons.xml.md5</checksum>
+            <datadir zip="true">https://andrewf13.github.io/granary/repo/</datadir>
+        </dir>
+    </extension>
+    <extension point="xbmc.addon.metadata">
+        <summary lang="en_GB">Updates for Granary, the Kodi client for Silo media servers</summary>
+        <description lang="en_GB">Install Granary for Silo from here; Kodi then keeps it up to date.</description>
+        <platform>all</platform>
+        <assets>
+            <icon>icon.png</icon>
+            <fanart>fanart.jpg</fanart>
+        </assets>
+    </extension>
+</addon>

@@ -12,12 +12,15 @@ It talks to Silo's own `/api/v2` API, the same one the official Android, Apple a
 
 ## Install
 
-1. Download [`dist/plugin.video.granary-1.2.0.zip`](dist/plugin.video.granary-1.2.0.zip) and get it onto your Kodi device: a network share Kodi can see, a USB stick, or (on Android TV) *Send Files to TV*.
-2. In Kodi: **Settings → System → Add-ons → Unknown sources: on**.
-3. **Settings → Add-ons → Install from zip file**, then pick the zip.
-4. **Add-ons → Video add-ons → Granary for Silo**.
+Install from the Granary repository, and Kodi keeps Granary up to date by itself:
 
-To update later, install the newer zip the same way. Settings and sign-in are kept.
+1. **Settings → System → Add-ons**: turn on **Unknown sources** (and confirm the warning).
+2. **Settings → File manager → Add source**: select *<None>*, type `https://andrewf13.github.io/granary/`, name it `granary`, OK.
+3. **Settings → Add-ons → Install from zip file → granary → `repository.granary-1.0.0.zip`**.
+4. **Install from repository → Granary repository → Video add-ons → Granary for Silo → Install**.
+5. Open it from **Add-ons → Video add-ons → Granary for Silo**.
+
+Already installed Granary from a zip file? Do steps 1-4 once. Kodi says the manually installed copy "will be uninstalled and replaced": choose **Yes**. When it asks whether to also remove the add-on's data, choose **No** to keep your sign-in and settings. After that, updates arrive automatically.
 
 ## First run
 
@@ -158,7 +161,7 @@ plugin.video.granary/        the add-on (what goes in the zip)
     service.py    background service: progress/stop reports, applies track choices
     signin.py     sign-in by code or password, profile + PIN
 tests/                       unit tests + end-to-end tests against a real Silo server
-tools/build_zip.py           builds dist/plugin.video.granary-<version>.zip
+tools/build_repo.py          builds the Kodi repository in docs/ (GitHub Pages)
 tools/silo-test-server.sh    builds and starts a throwaway Silo server with sample media
 tools/make_art.py            draws the icon and fanart
 ```
@@ -166,3 +169,11 @@ tools/make_art.py            draws the icon and fanart
 See [tests/README.md](tests/README.md) for running the tests and [CONTEXT.md](CONTEXT.md) for design notes.
 
 Unofficial. Not affiliated with Silo Media L.L.C. "Silo" is their trademark. Written from scratch against Silo's published API docs. No Silo client code is copied.
+
+## Releasing a new version
+
+1. Bump `version` (and add a line to `<news>`) in `plugin.video.granary/addon.xml`.
+2. `python3 tools/build_repo.py`
+3. Commit and push to `main`. GitHub Pages republishes `docs/` within a minute or two.
+
+Kodi checks repositories about once a day (or immediately via *Add-ons → ... → Check for updates*) and installs the new version automatically.
