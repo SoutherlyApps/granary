@@ -29,21 +29,76 @@ export function validate(form) {
   return { ok: Object.keys(errors).length === 0, errors, values: { title, description, steps, name } };
 }
 
-// The interesting part of a Kodi log for an issue body: Granary's own lines,
-// warnings/errors and Python tracebacks, newest last, capped in size.
-export function excerpt(log, maxChars = 40000) {
-  const lines = String(log || "").split(/\r?\n/);
-  const keep = [];
-  let inTraceback = 0;
-  for (const line of lines) {
-    if (/Traceback \(most recent call last\)/.test(line)) inTraceback = 40;
-    const relevant = inTraceback > 0 ||
-      /plugin\.video\.granary|granary/i.test(line) ||
-      /\b(error|warning)\b\s*<general>/i.test(line) ||
-      /(CVideoPlayer|VideoPlayer::OpenFile|CDVDDemuxFFmpeg|CCurlFile|InputStream|Playback failed)/.test(line);
-    if (relevant) keep.push(line);
-    if (inTraceback > 0) inTraceback -= 1;
+// The interesting part of a Kodi log for an issue body:
+//  - Granary's own lines (minus the harmless "GetDirectory failed" Kodi logs
+//    when a menu entry opens a dialog instead of a list),
+//  - playback lines (player, demuxer, HTTP),
+//  - other warnings/errors only within NEAR_MS of Granary activity,
+//  - tracebacks only when they involve Granary. On Android Kodi splits a
+//    traceback over many log lines; they are stitched back into one block.
+const STAMP = /^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+)\s+T:(\d+)\s+(\w+)\s+<(\w+)>:\s?(.*)$/;
+const GRANARY = /plugin\.video\.granary|\[granary|granary/i;
+const MENU_NOISE = /GetDirectory.*plugin:\/\/plugin\.video\.granary\/\?action=(report|settings|login|logout|profile|sort)\b/;
+const PLAYBACK = /(CVideoPlayer|VideoPlayer::OpenFile|CDVDDemuxFFmpeg|CCurlFile|InputStream|Playback failed|CPlayerCoreFactory)/;
+const NEAR_MS = 10000;
+
+function parse(log) {
+  const entries = [];
+  for (const raw of String(log || "").split(/\r?\n/)) {
+    const m = raw.match(STAMP);
+    if (m) {
+      entries.push({ time: Date.parse(m[1].replace(" ", "T")), thread: m[2], level: m[3].toLowerCase(), raw, text: m[5] });
+    } else if (entries.length) {
+      const last = entries[entries.length - 1];
+      last.raw += "\n" + raw;
+      last.text += "\n" + raw;
+    } else if (raw.trim()) {
+      entries.push({ time: NaN, thread: "", level: "", raw, text: raw });
+    }
   }
+  return entries;
+}
+
+export function excerpt(log, maxChars = 40000) {
+  const entries = parse(log);
+  // 1. Group tracebacks: from "Traceback"/"Exception in thread" on, the same
+  //    thread's error entries within 2 s belong to it.
+  const blocks = new Map(); // first entry index -> {end, granary, text}
+  const inBlock = new Set();
+  for (let i = 0; i < entries.length; i++) {
+    const e = entries[i];
+    if (inBlock.has(i) || e.level !== "error" || !/Traceback \(most recent call last\)|Exception in thread/.test(e.text)) continue;
+    const members = [i];
+    let lastTime = e.time;
+    for (let j = i + 1; j < entries.length && members.length < 400; j++) {
+      const f = entries[j];
+      if (f.thread !== e.thread) continue;
+      // Kodi interleaves "Skipped N duplicate messages.." info lines.
+      const dup = /Skipped \d+ duplicate messages/.test(f.text);
+      if ((f.level !== "error" && !dup) || f.time - lastTime > 2000) break;
+      members.push(j);
+      lastTime = f.time;
+    }
+    members.forEach((k) => inBlock.add(k));
+    const body = members.filter((k) => !/Skipped \d+ duplicate messages/.test(entries[k].text)).map((k) => entries[k].text).join("\n").split("\n").map((t) => t.replace(/\s+$/, ""))
+      .filter((t) => t.trim() && t.trim() !== "^" && t.trim() !== ":").join("\n");
+    const head = entries[i].raw.split("\n")[0].replace(/<general>:.*$/, "<general>: (traceback, joined)");
+    blocks.set(i, { granary: GRANARY.test(body), text: head + "\n" + body });
+  }
+  // 2. When was Granary active?
+  const granaryTimes = entries.filter((e) => GRANARY.test(e.text) && !MENU_NOISE.test(e.text) && !isNaN(e.time)).map((e) => e.time);
+  const nearGranary = (t) => !isNaN(t) && granaryTimes.some((g) => Math.abs(g - t) <= NEAR_MS);
+  // 3. Pick lines.
+  const keep = [];
+  entries.forEach((e, i) => {
+    if (blocks.has(i)) {
+      if (blocks.get(i).granary) keep.push(blocks.get(i).text);
+      return;
+    }
+    if (inBlock.has(i) || MENU_NOISE.test(e.text)) return;
+    if (GRANARY.test(e.text) || PLAYBACK.test(e.text) ||
+        ((e.level === "error" || e.level === "warning") && nearGranary(e.time))) keep.push(e.raw);
+  });
   let text = keep.join("\n");
   if (text.length > maxChars) text = "[... earlier lines trimmed ...]\n" + text.slice(-maxChars);
   return text;

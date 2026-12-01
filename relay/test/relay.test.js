@@ -133,3 +133,33 @@ test("GitHub failure keeps the text and can be retried", async () => {
   process.env.GITHUB_TOKEN = saved;
   assert.equal((await submit({ id: up.id, title: "Duplicate in watchlist", description: desc })).status, 200);
 });
+
+test("excerpt: Granary lines and Granary tracebacks only, Android tracebacks joined, menu noise dropped", async () => {
+  const { excerpt } = await import("../lib/report.js");
+  const L = (t, th, lvl, msg) => `2026-12-01 16:51:${t} T:${th}    ${lvl} <general>: ${msg}`;
+  const log = [
+    L("10.000", "1", "error", "CAddonInfoBuilder::Generate: No platform for add-on vfs.libarchive"),
+    L("29.604", "7", "error", "Exception in thread "),
+    L("29.605", "7", "error", "Traceback (most recent call last):"),
+    L("29.606", "7", "error", '  File "/x/addons/plugin.video.themoviedb.helper/cronjob.py", line 99, in run'),
+    L("29.606", "7", "info", "Skipped 10 duplicate messages.."),
+    L("29.606", "7", "error", '  File "/x/addons/plugin.video.themoviedb.helper/other.py", line 5, in f'),
+    L("29.607", "7", "error", "KeyError: 'x'"),
+    L("40.000", "2", "info", "[plugin.video.granary] route play {'id': 'movie-1'}"),
+    L("40.100", "2", "error", "Traceback (most recent call last):"),
+    L("40.101", "2", "error", ""),
+    L("40.102", "2", "error", '  File "/x/addons/plugin.video.granary/resources/lib/granary/player.py", line 10, in play'),
+    L("40.103", "2", "error", "    ^"),
+    L("40.104", "2", "error", "ValueError: boom"),
+    L("41.000", "3", "warning", "CCurlFile::Stat - something near Granary"),
+    L("42.000", "1", "error", "CSomething: an error near Granary activity"),
+    L("50.000", "4", "error", "GetDirectory - Error getting plugin://plugin.video.granary/?action=report"),
+  ].join("\n");
+  const ex = excerpt(log);
+  assert.doesNotMatch(ex, /themoviedb|vfs\.libarchive/);
+  assert.doesNotMatch(ex, /action=report/);
+  assert.match(ex, /route play/);
+  assert.match(ex, /\(traceback, joined\)\nTraceback \(most recent call last\):\n {2}File ".*granary\/player\.py", line 10, in play\nValueError: boom/);
+  assert.match(ex, /CCurlFile::Stat/);
+  assert.match(ex, /an error near Granary activity/);
+});
