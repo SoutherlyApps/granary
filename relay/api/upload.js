@@ -4,7 +4,7 @@
 import zlib from "node:zlib";
 import { readBody, json, newId, baseUrl, EXPIRY_MS } from "../lib/http.js";
 import { redact } from "../lib/redact.js";
-import { putLog, putMeta } from "../lib/store.js";
+import { putLog, putMeta, PENDING_TTL_DAYS } from "../lib/store.js";
 
 const MAX_LOG = 8 * 1024 * 1024; // after decompression
 const META_KEYS = ["addon_version", "kodi_version", "platform", "device", "debug_logging", "server_version"];
@@ -25,8 +25,9 @@ export default async function handler(req, res) {
       if (v !== undefined && v !== null) meta[k] = typeof v === "boolean" ? v : redact(String(v).slice(0, 120));
     }
     const id = newId();
-    if (log) await putLog(id, log);
-    await putMeta(id, { id, status: "pending", created: new Date().toISOString(), log_bytes: log.length, meta });
+    if (log) await putLog(id, log, PENDING_TTL_DAYS);
+    await putMeta(id, { id, status: "pending", created: new Date().toISOString(), log_bytes: log.length, meta },
+      PENDING_TTL_DAYS);
     const base = baseUrl(req);
     return json(res, 201, {
       id,

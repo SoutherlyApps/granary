@@ -113,6 +113,25 @@ test("log is private until submitted; bad ids; honeypot; expiry", async () => {
   assert.equal((await (await fetch(up.status_url)).json()).status, "expired");
 });
 
+test("retention: unsent reports expire in 3 days, sent ones keep the log 90 days, then a clear message", async () => {
+  const dir = path.join(process.env.STORE_DIR, "reports");
+  const ttl = (id, f) => fs.readFileSync(path.join(dir, id, f + ".ttl"), "utf8");
+  const up = await upload();
+  assert.ok(fs.existsSync(path.join(dir, up.id, "log.txt.gz")), "log stored compressed");
+  assert.equal(ttl(up.id, "log.txt.gz"), "3");
+  assert.equal(ttl(up.id, "meta.json"), "3");
+  const desc = "Subtitles show in German although I picked the English external file before playback.";
+  assert.equal((await submit({ id: up.id, title: "Wrong subtitle language", description: desc })).status, 200);
+  assert.equal(ttl(up.id, "log.txt.gz"), "90");
+  assert.equal(ttl(up.id, "meta.json"), "90");
+  assert.match(gh.issues.at(-1).body, /\(kept 90 days\)/);
+  assert.match(await (await fetch(`${base}/l/${up.id}`)).text(), /unrelated noise line/);
+  fs.rmSync(path.join(dir, up.id, "log.txt.gz"));          // what the TTL does after 90 days
+  const gone = await fetch(`${base}/l/${up.id}`);
+  assert.equal(gone.status, 404);
+  assert.match(await gone.text(), /kept for 90 days after a report and then deleted/);
+});
+
 test("rejects oversized logs and non-JSON uploads", async () => {
   const huge = zlib.gzipSync(Buffer.alloc(9 * 1024 * 1024, 65)).toString("base64");
   const res = await fetch(`${base}/api/upload`, { method: "POST", headers: { "Content-Type": "application/json" },

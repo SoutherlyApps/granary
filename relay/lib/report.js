@@ -120,7 +120,7 @@ function fence(text) {
   return "`".repeat(longest + 1);
 }
 
-export function issueBody({ values, meta, log, logUrl }) {
+export function issueBody({ values, meta, log, logUrl, retentionDays }) {
   const m = meta.meta || {};
   const env = [
     ["Granary", m.addon_version],
@@ -129,7 +129,8 @@ export function issueBody({ values, meta, log, logUrl }) {
     ["Device", m.device],
     ["Silo server", m.server_version],
     ["Debug logging", m.debug_logging === undefined ? "" : m.debug_logging ? "on" : "off"],
-    ["Log", log ? `${Math.round(log.length / 1024)} KB, [full cleaned log](${logUrl})` : "none attached"],
+    ["Log", log ? `${Math.round(log.length / 1024)} KB, [full cleaned log](${logUrl})` +
+      (retentionDays ? ` (kept ${retentionDays} days)` : "") : "none attached"],
   ].filter(([, v]) => v !== undefined && v !== null && v !== "");
   const ex = excerpt(log);
   const f = fence(ex);

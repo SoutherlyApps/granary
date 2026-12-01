@@ -1,6 +1,6 @@
 // POST /api/report  (the phone form) -> files the GitHub issue
 import { readBody, html, validId, expired, baseUrl } from "../lib/http.js";
-import { getMeta, putMeta, getLog } from "../lib/store.js";
+import { getMeta, putMeta, getLog, keepSubmitted, RETENTION_DAYS } from "../lib/store.js";
 import { formPage, donePage, messagePage } from "../lib/pages.js";
 import { validate, issueBody } from "../lib/report.js";
 import { redact } from "../lib/redact.js";
@@ -34,13 +34,15 @@ export default async function handler(req, res) {
   try {
     const issue = await createIssue({
       title: `[Kodi] ${values.title}`,
-      body: issueBody({ values, meta, log, logUrl: `${baseUrl(req)}/l/${id}` }),
+      body: issueBody({ values, meta, log, logUrl: `${baseUrl(req)}/l/${id}`, retentionDays: RETENTION_DAYS }),
       labels: ["kodi-report"],
     });
     meta.status = "submitted";
     meta.submitted = new Date().toISOString();
     meta.issue = issue;
-    await putMeta(id, meta);
+    meta.retention_days = RETENTION_DAYS;
+    await putMeta(id, meta, RETENTION_DAYS);
+    await keepSubmitted(id);
     return html(res, 200, donePage({ issue }));
   } catch (err) {
     return html(res, err.status || 502, formPage({ id, meta, values: check.values, logKb,

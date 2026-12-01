@@ -19,8 +19,8 @@ from granary import logclean
 DEFAULT_SERVICE = "https://granary-report.vercel.app"
 LOG_BYTES = 3 * 1024 * 1024          # newest 3 MB of kodi.log
 OLD_LOG_BYTES = 1024 * 1024          # newest 1 MB of the previous session's log
-POLL_SECONDS = 3
-WAIT_MINUTES = 30
+POLL_SECONDS = 5           # each check is a storage read on the report service
+WAIT_MINUTES = 15
 
 ACTION_CLOSE = (9, 10, 13, 92, 110, 122)   # parent dir, previous menu, stop, back, ...
 ACTION_SELECT = (7, 100)
@@ -172,7 +172,7 @@ class QRWindow(xbmcgui.WindowDialog):
         self.status = xbmcgui.ControlLabel(560, 470, 660, 90, "Waiting for your report...", font="font30_title",
                                            textColor="FFE0A060")
         self.addControl(self.status)
-        self.hint = xbmcgui.ControlLabel(560, 590, 660, 40, "Press Back to close. The link works for 48 hours.",
+        self.hint = xbmcgui.ControlLabel(560, 590, 660, 40, "Press Back to close. The link works for 48 hours; this screen updates for 15 minutes.",
                                          font="font12", textColor="FF999999")
         self.addControl(self.hint)
 

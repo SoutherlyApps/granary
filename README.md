@@ -140,7 +140,7 @@ plugin://plugin.video.granary/?action=watchlist
 3. It uploads the log and shows a **QR code**. Scan it with a phone and describe what went wrong. **A description is required**; empty or "doesn't work" reports are refused.
 4. The report becomes a GitHub issue. The phone shows the issue number, and so does the TV within a few seconds. Granary then offers to turn debug logging off again.
 
-Behind it is a small web service on Vercel (`relay/`, at https://granary-report.vercel.app). It stores logs privately in Vercel Blob and files issues with a GitHub token that never ships in the add-on. Report links expire after 48 hours.
+Behind it is a small web service on Vercel (`relay/`, at https://granary-report.vercel.app). It stores logs privately in Vercel Blob and files issues with a GitHub token that never ships in the add-on. Report links expire after 48 hours. Full logs are deleted automatically 90 days after a report; the description and log excerpt stay in the GitHub issue.
 
 ## Not included (yet)
 
