@@ -1,0 +1,12 @@
+{
+  "name": "granary-report",
+  "private": true,
+  "description": "Receives Granary (Kodi) problem reports and files them as GitHub issues",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test test/*.test.js" },
+  "dependencies": {
+    "@vercel/blob": "2.9.0",
+    "qrcode": "1.5.4"
+  }
+}

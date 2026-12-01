@@ -1,0 +1,558 @@
+"""End-to-end tests for Granary against a running Silo server.
+
+Uses stand-in Kodi modules (tests/kodistub) so the real add-on code runs:
+menus are rendered into xbmcplugin.DIR, dialogs answer from xbmcgui.RESPONSES.
+
+    SILO_URL=http://localhost:8080 SILO_USER=tester SILO_PASS=... \
+        python3 -m unittest tests/test_integration.py -v
+
+The server needs: a Movies library with "Sample Film" in two editions
+(standard 4K + 1080p, and a Director's Cut), and a TV library with
+"Sample Show" (see tests/README.md for the sample media script).
+"""
+
+import json
+import os
+import shutil
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from urllib import request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+os.environ.setdefault("GRANARY_TEST_PROFILE", tempfile.mkdtemp(prefix="granary-"))
+sys.path.insert(0, os.path.join(HERE, "kodistub"))
+sys.path.insert(0, os.path.join(HERE, "..", "plugin.video.granary", "resources", "lib"))
+
+import xbmc  # noqa: E402
+import xbmcaddon  # noqa: E402
+import xbmcgui  # noqa: E402
+import xbmcplugin  # noqa: E402
+
+from granary import router, service  # noqa: E402
+from granary import kodiutils as ku  # noqa: E402
+
+URL = os.environ.get("SILO_URL", "http://localhost:8080")
+USER = os.environ.get("SILO_USER", "tester")
+PASS = os.environ.get("SILO_PASS", "")
+PROFILE_DIR = os.environ["GRANARY_TEST_PROFILE"]
+
+
+def run(action=None, **params):
+    xbmcplugin.reset()
+    q = {"action": action} if action else {}
+    q.update(params)
+    from urllib.parse import urlencode
+    router.run(["plugin://plugin.video.granary/", "1", "?" + urlencode(q)])
+    return xbmcplugin.DIR
+
+
+def labels():
+    """Item labels, without the "Sort:" entry at the top of sortable lists."""
+    return [li.getLabel() for (_, li, _) in xbmcplugin.DIR["items"] if not li.getLabel().startswith("[B]Sort:")]
+
+
+def find(label_part):
+    for url, li, folder in xbmcplugin.DIR["items"]:
+        if label_part in li.getLabel():
+            return url, li, folder
+    raise AssertionError("%r not in %r" % (label_part, labels()))
+
+
+def params_of(url):
+    from urllib.parse import parse_qsl
+    return dict(parse_qsl(url.split("?", 1)[1]))
+
+
+def answer(*values):
+    xbmcgui.RESPONSES[:] = list(values)
+    del xbmcgui.SHOWN[:]
+
+
+def admin_call(method, path, body=None, token=None, profile=None):
+    hdrs = {"Authorization": "Bearer " + token, "Content-Type": "application/json"}
+    if profile:
+        hdrs["X-Profile-Id"] = profile
+    req = request.Request(URL + "/api/v2" + path, method=method, headers=hdrs,
+                          data=json.dumps(body).encode() if body is not None else None)
+    with request.urlopen(req) as r:
+        raw = r.read()
+        return json.loads(raw) if raw else None
+
+
+def raw_login():
+    req = request.Request(URL + "/api/v2/auth/login", method="POST", headers={"Content-Type": "application/json"},
+                          data=json.dumps({"username": USER, "password": PASS}).encode())
+    with request.urlopen(req) as r:
+        return json.loads(r.read())["access_token"]
+
+
+@unittest.skipUnless(PASS, "set SILO_PASS (and SILO_URL / SILO_USER) to run against a server")
+class GranaryEndToEnd(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        shutil.rmtree(PROFILE_DIR, ignore_errors=True)
+        xbmcaddon.SETTINGS["server_url"] = URL
+        cls.token = raw_login()
+        cls.profile = admin_call("GET", "/profiles", token=cls.token)["items"][0]["id"]
+        # Clean slate for the sample items.
+        for cid in ("movie-tmdb-900001", "movie-tmdb-900002", "series-tvdb-900003"):
+            for path in ("/favorites/", "/watchlist/"):
+                try:
+                    admin_call("DELETE", path + cid, token=cls.token, profile=cls.profile)
+                except Exception:  # noqa: BLE001
+                    pass
+        for path in ("/progress/movie-tmdb-900001/position", "/watched/series-tvdb-900003",
+                     "/watched/movie-tmdb-900001"):
+            try:
+                admin_call("DELETE", path, token=cls.token, profile=cls.profile)
+            except Exception:  # noqa: BLE001
+                pass
+        # The sample film's files, looked up so tests do not depend on ids/sizes.
+        detail = admin_call("GET", "/catalog/items/movie-tmdb-900001", token=cls.token, profile=cls.profile)
+        cls.files = {}
+        for v in detail["playback_variants"]:
+            for f in v["parts"][0]["versions"]:
+                if v.get("edition_key"):
+                    cls.files["dc"] = f
+                else:
+                    cls.files["std_4k" if f["resolution"] == "2160p" else "std_1080"] = f
+        # Sign in through the add-on's own dialogs: method 1 = username/password.
+        answer(1, USER, PASS)
+        run("login")
+
+    # ------------------------------------------------------------ phase 1
+    def test_01_signed_in_root_menu(self):
+        st = ku.state()
+        self.assertTrue(st.signed_in)
+        self.assertEqual(st.get("profile_id"), self.profile)
+        run()
+        for want in ("Home", "Continue Watching", "Movies", "TV Shows", "Favorites", "Watchlist", "Search"):
+            self.assertIn(want, labels())
+
+    def test_02_movies_catalog(self):
+        run("catalog", type="movie", sort="title")
+        self.assertEqual(labels(), ["Another Film (2019)", "Multi Track Film (2018)", "Pcm Film (2015)",
+                                    "Sample Film (2020)"])
+        self.assertEqual(xbmcplugin.DIR["content"], "movies")
+        url, li, folder = find("Sample Film")
+        self.assertFalse(folder)
+        self.assertEqual(li.getProperty("IsPlayable"), "true")
+        self.assertTrue(li.art.get("poster", "").startswith(URL + "/api/v2/artwork/"))
+        self.assertEqual(li.tag.data.get("year"), 2020)
+        menu = [m[0] for m in li.menu]
+        self.assertIn("Play edition / version...", menu)
+        self.assertIn("Add to Silo Favorites", menu)
+        self.assertIn("Add to Silo Watchlist", menu)
+
+    def test_03_tv_seasons_and_episodes(self):
+        run("catalog", type="series", sort="title")
+        url, li, folder = find("Sample Show")
+        self.assertTrue(folder)
+        run(**params_of(url))
+        self.assertEqual(labels(), ["Season 1", "Season 2"])
+        url, li, folder = find("Season 1")
+        run(**params_of(url))
+        self.assertEqual(xbmcplugin.DIR["content"], "episodes")
+        self.assertEqual(len(labels()), 2)
+        self.assertTrue(labels()[0].startswith("1x01."))
+
+    def test_04_home_sections_and_search_and_genres(self):
+        run("home")
+        self.assertIn("Recently Added Movies", labels())
+        url, li, folder = find("Recently Added Movies")
+        run(**params_of(url))
+        self.assertIn("Sample Film (2020)", labels())
+        run("search", q="sample")
+        self.assertIn("Sample Film (2020)", labels())
+        self.assertIn("Sample Show", labels())
+        run("genres", type="movie")
+        self.assertIn("Drama", labels())
+        run("libraries")
+        self.assertEqual(sorted(labels()), ["Movies", "TV Shows"])
+
+    def test_05_pagination(self):
+        xbmcaddon.SETTINGS["page_size"] = "1"
+        try:
+            run("catalog", type="movie", sort="title")
+            self.assertEqual(labels()[0], "Another Film (2019)")
+            url, li, folder = find("Next page")
+            run(**params_of(url))
+            seen = [labels()[0]]
+            while any("Next page" in lbl for lbl in labels()):
+                url, li, folder = find("Next page")
+                run(**params_of(url))
+                seen.append(labels()[0])
+            self.assertEqual(seen, ["Multi Track Film (2018)", "Pcm Film (2015)", "Sample Film (2020)"])
+            self.assertEqual(labels(), ["Sample Film (2020)"])
+        finally:
+            xbmcaddon.SETTINGS["page_size"] = "50"
+
+    # ------------------------------------------------------------ phase 2 + editions/versions
+    def test_10_play_choose_edition_and_version(self):
+        # Edition dialog: index 0 = Standard; version dialog: index 0 = 4K.
+        answer(0, 0)
+        run("play", id="movie-tmdb-900001")
+        shown = [s for s in xbmcgui.SHOWN if s[0] == "select"]
+        self.assertEqual(shown[0][1][0], "Choose edition")
+        self.assertEqual([r[0] for r in shown[0][1][1]], ["Standard", "Director's Cut"])
+        self.assertIn("Standard: choose version", shown[1][1][0])
+        self.assertTrue(shown[1][1][1][0][0].startswith("4K"))
+        self.assertTrue(shown[1][1][1][1][0].startswith("FHD 1080p"))
+        ok, li = xbmcplugin.RESOLVED[-1]
+        self.assertTrue(ok)
+        self.assertIn("/api/v2/stream/", li.path)
+        self.assertIn("st=", li.path)
+        # The stream really serves the 4K file.
+        r = request.urlopen(request.Request(li.path, headers={"Range": "bytes=0-15"}))
+        self.assertEqual(r.getcode(), 206)
+        self.assertTrue(r.headers["Content-Range"].endswith("/%d" % self.files["std_4k"]["file_size"]))
+        pending = ku.peek_pending()
+        self.assertEqual(pending["content_id"], "movie-tmdb-900001")
+        type(self).stream_url = li.path
+
+    def test_11_service_reports_progress_and_stop(self):
+        player = service.GranaryPlayer()
+        xbmc.Player.file = self.stream_url
+        xbmc.Player.playing = True
+        xbmc.Player.position = 3.0
+        player.onAVStarted()
+        self.assertIsNotNone(player.session)
+        xbmc.Player.position = 18.0
+        player.onPlayBackPaused()
+        xbmc.Player.position = 21.5
+        player.sample()
+        xbmc.Player.playing = False
+        player.onPlayBackStopped()
+        self.assertIsNone(player.session)
+        detail = admin_call("GET", "/catalog/items/movie-tmdb-900001", token=self.token, profile=self.profile)
+        ud = detail["user_data"]
+        self.assertAlmostEqual(ud["position_seconds"], 21.5, delta=1)
+        self.assertEqual(str(ud["last_file_id"]), self.files["std_4k"]["file_id"])
+        self.assertFalse(ud.get("last_edition_key"))
+
+    def test_12_resume_prompt_and_start_offset(self):
+        # Edition dialog preselects last watched (Standard); version: 1 = 1080p; resume: 0 = resume.
+        answer(0, 1, 0)
+        run("play", id="movie-tmdb-900001")
+        selects = [s for s in xbmcgui.SHOWN if s[0] == "select"]
+        self.assertEqual(selects[0][1][2], 0, "Standard should be preselected as last watched")
+        menus = [s for s in xbmcgui.SHOWN if s[0] == "contextmenu"]
+        self.assertTrue(menus and menus[0][1][0].startswith("Resume from 0:2"))
+        ok, li = xbmcplugin.RESOLVED[-1]
+        self.assertTrue(ok)
+        self.assertGreater(float(li.getProperty("StartOffset") or 0), 20)
+        r = request.urlopen(request.Request(li.path, headers={"Range": "bytes=0-15"}))
+        self.assertTrue(r.headers["Content-Range"].endswith("/%d" % self.files["std_1080"]["file_size"]))
+        ku.take_pending()
+
+    def test_13_directors_cut(self):
+        answer(1, 1)  # Director's Cut; then "Play from beginning"
+        run("play", id="movie-tmdb-900001")
+        ok, li = xbmcplugin.RESOLVED[-1]
+        self.assertTrue(ok)
+        self.assertIn("Director's Cut", li.tag.data.get("title", ""))
+        r = request.urlopen(request.Request(li.path, headers={"Range": "bytes=0-15"}))
+        self.assertTrue(r.headers["Content-Range"].endswith("/%d" % self.files["dc"]["file_size"]))
+        ku.take_pending()
+
+    def test_14_auto_mode_no_dialogs(self):
+        xbmcaddon.SETTINGS.update(edition_mode="1", version_mode="1", max_resolution="1", resume_mode="2")
+        try:
+            answer()
+            run("play", id="movie-tmdb-900001")
+            self.assertFalse([s for s in xbmcgui.SHOWN if s[0] in ("select", "contextmenu")])
+            ok, li = xbmcplugin.RESOLVED[-1]
+            r = request.urlopen(request.Request(li.path, headers={"Range": "bytes=0-15"}))
+            # The last edition played (test_13) was the Director's Cut: auto mode
+            # keeps to it, and its only file is 1080p.
+            self.assertTrue(r.headers["Content-Range"].endswith("/%d" % self.files["dc"]["file_size"]))
+        finally:
+            xbmcaddon.SETTINGS.update(edition_mode="0", version_mode="0", max_resolution="0", resume_mode="0")
+            ku.take_pending()
+
+    def test_15_cancel_edition_dialog(self):
+        answer(-1)
+        run("play", id="movie-tmdb-900001")
+        ok, li = xbmcplugin.RESOLVED[-1]
+        self.assertFalse(ok)
+
+    def test_16_play_episode_and_mark_watched_on_end(self):
+        answer()
+        run("play", id="series-tvdb-900003")  # a series plays its next episode
+        ok, li = xbmcplugin.RESOLVED[-1]
+        self.assertTrue(ok)
+        pending = ku.peek_pending()
+        ep = pending["content_id"]
+        player = service.GranaryPlayer()
+        xbmc.Player.file, xbmc.Player.playing, xbmc.Player.position = li.path, True, 1.0
+        player.onAVStarted()
+        xbmc.Player.position = 19.0
+        player.sample()
+        xbmc.Player.playing = False
+        player.onPlayBackEnded()
+        d = admin_call("GET", "/catalog/items/" + ep, token=self.token, profile=self.profile)
+        self.assertTrue((d.get("user_data") or {}).get("played") or (d.get("user_state") or {}).get("played"))
+
+    # ------------------------------------------------------------ phase 3
+    def test_20_favorites_add_list_remove(self):
+        run("favorite", id="movie-tmdb-900001", on="1")
+        self.assertIn("Added to Favorites", [n[1] for n in xbmcgui.NOTIFICATIONS])
+        run("favorites")
+        self.assertEqual(labels(), ["Sample Film (2020)"])
+        url, li, folder = find("Sample Film")
+        self.assertIn("Remove from Silo Favorites", [m[0] for m in li.menu])
+        run("favorite", id="movie-tmdb-900001", on="0")
+        run("favorites")
+        self.assertEqual(labels(), ["Your Favorites is empty"])
+
+    def test_21_watchlist_add_list_remove(self):
+        run("watchlist_set", id="series-tvdb-900003", on="1")
+        run("watchlist_set", id="movie-tmdb-900002", on="1")
+        run("watchlist")
+        self.assertEqual(sorted(labels()), ["Another Film (2019)", "Sample Show"])
+        url, li, folder = find("Sample Show")
+        self.assertIn("Remove from Silo Watchlist", [m[0] for m in li.menu])
+        run("watchlist_set", id="series-tvdb-900003", on="0")
+        run("watchlist_set", id="movie-tmdb-900002", on="0")
+        run("watchlist")
+        self.assertEqual(labels(), ["Your Watchlist is empty"])
+
+    def test_22_mark_watched_unwatched(self):
+        run("watched", id="movie-tmdb-900002", on="1")
+        run("catalog", type="movie", sort="title")
+        url, li, folder = find("Another Film")
+        self.assertEqual(li.tag.data.get("playcount"), 1)
+        self.assertIn("Mark as unwatched", [m[0] for m in li.menu])
+        run("watched", id="movie-tmdb-900002", on="0")
+        run("catalog", type="movie", sort="title")
+        url, li, folder = find("Another Film")
+        self.assertIsNone(li.tag.data.get("playcount"))
+
+    # ------------------------------------------------------------ phase 4
+    def test_30_continue_watching(self):
+        run("section_type", type="continue_watching")
+        self.assertIn("Sample Film (2020)", labels())
+        url, li, folder = find("Sample Film")
+        self.assertIn("Play from beginning", [m[0] for m in li.menu])
+
+    def test_31_next_up(self):
+        run("section_type", type="next_up")
+        self.assertTrue(all(lbl.startswith("Sample Show") or "x0" in lbl for lbl in labels()), labels())
+
+    def test_32_choose_audio_and_subtitles(self):
+        # ask=1: edition 1 (Standard), version 1 (1080p); one audio track -> no audio
+        # dialog; no subtitles -> no subtitle dialog; resume -> from beginning.
+        answer(0, 1, 1)
+        run("play", id="movie-tmdb-900001", ask="1")
+        ok, li = xbmcplugin.RESOLVED[-1]
+        self.assertTrue(ok)
+        ku.take_pending()
+
+    def test_35_track_choice_on_direct_play(self):
+        # One edition, one file -> straight to Audio (1 = French) and
+        # Subtitles (2 = the external .srt; 0 = Off, 1 = embedded).
+        answer(1, 2)
+        run("play", id="movie-tmdb-900004", ask="1")
+        selects = [s for s in xbmcgui.SHOWN if s[0] == "select"]
+        self.assertEqual([s[1][0] for s in selects], ["Audio language", "Subtitles"])
+        audio_rows = selects[0][1][1]
+        self.assertTrue(audio_rows[0][0].startswith("English"))
+        self.assertIn("file default", audio_rows[0][1])
+        self.assertTrue(audio_rows[1][0].startswith("French"))
+        self.assertEqual(selects[0][1][2], 0)               # preselects the profile's track
+        self.assertEqual(selects[1][1][1][0][0], "Off")
+        ok, li = xbmcplugin.RESOLVED[-1]
+        self.assertTrue(ok)
+        self.assertIn("/api/v2/stream/", li.path)          # still direct play
+        self.assertEqual(len(li.subs), 1)                   # only the external file is added
+        self.assertTrue(li.subs[0].endswith(".en.vtt"), li.subs[0])
+        with open(li.subs[0]) as fh:
+            self.assertIn("Hello from an external subtitle", fh.read())
+        pending = ku.peek_pending()
+        self.assertEqual(pending["audio_index"], 1)
+        self.assertEqual(pending["subtitle"], {"mode": "added", "ord": 0})
+        player = service.GranaryPlayer()
+        xbmc.Player.file, xbmc.Player.playing, xbmc.Player.position = li.path, True, 0.0
+        xbmc.Player.AUDIO, xbmc.Player.SUBS, xbmc.Player.CALLS = ["eng", "fra"], ["eng", "eng"], []
+        player.onAVStarted()
+        self.assertIn(("setAudioStream", 1), xbmc.Player.CALLS)
+        self.assertIn(("setSubtitleStream", 1), xbmc.Player.CALLS)   # after the 1 embedded stream
+        xbmc.Player.playing = False
+        player.onPlayBackStopped()
+
+    def test_36_converted_stream_when_over_max_resolution(self):
+        xbmcaddon.SETTINGS.update(edition_mode="1", version_mode="1", max_resolution="2", resume_mode="2")
+        try:
+            answer()
+            run("play", id="movie-tmdb-900002")  # a single 720p file plays directly
+            ok, li = xbmcplugin.RESOLVED[-1]
+            self.assertIn("/api/v2/stream/", li.path)
+            ku.take_pending()
+            answer(0)  # Sample Film, Standard: no file is <=720p, so the server converts the 4K one
+            xbmcaddon.SETTINGS.update(edition_mode="0")
+            run("play", id="movie-tmdb-900001")
+            ok, li = xbmcplugin.RESOLVED[-1]
+            self.assertTrue(ok)
+            self.assertIn("master.m3u8", li.path)
+            self.assertTrue(li.mime and "mpegurl" in li.mime)
+            player = service.GranaryPlayer()
+            xbmc.Player.file, xbmc.Player.playing, xbmc.Player.position = li.path, True, 2.0
+            player.onAVStarted()
+            self.assertIsNotNone(player.session)
+            xbmc.Player.playing = False
+            player.onPlayBackStopped()
+        finally:
+            xbmcaddon.SETTINGS.update(edition_mode="0", version_mode="0", max_resolution="0", resume_mode="0")
+
+    def test_37_direct_play_lpcm_and_non_default_audio_without_conversion(self):
+        # Silo used to refuse direct play for LPCM audio and for a non-default
+        # audio track, then fail with client_hls_unsupported when conversion
+        # was off. Both must play the original file now.
+        xbmcaddon.SETTINGS.update(allow_transcode="false", resume_mode="2")
+        try:
+            answer()
+            run("play", id="movie-tmdb-900005")          # LPCM 24-bit audio
+            ok, li = xbmcplugin.RESOLVED[-1]
+            self.assertTrue(ok)
+            self.assertIn("/api/v2/stream/", li.path)
+            ku.take_pending()
+            answer(1, 0)                                  # French audio, subtitles off
+            run("play", id="movie-tmdb-900004", ask="1")
+            ok, li = xbmcplugin.RESOLVED[-1]
+            self.assertTrue(ok)
+            self.assertIn("/api/v2/stream/", li.path)
+            self.assertEqual(ku.peek_pending()["audio_index"], 1)
+            ku.take_pending()
+        finally:
+            xbmcaddon.SETTINGS.update(allow_transcode="true", resume_mode="0")
+
+    def test_38_ask_language_and_subtitles_from_settings(self):
+        xbmcaddon.SETTINGS.update(audio_mode="1", subtitle_mode="1", resume_mode="2")
+        try:
+            answer(1, 1)                                   # French, embedded English subtitles
+            run("play", id="movie-tmdb-900004")
+            heads = [s[1][0] for s in xbmcgui.SHOWN if s[0] == "select"]
+            self.assertEqual(heads, ["Audio language", "Subtitles"])
+            pending = ku.peek_pending()
+            self.assertEqual(pending["audio_index"], 1)
+            self.assertEqual(pending["subtitle"], {"mode": "embedded", "ord": 0})
+            ku.take_pending()
+            answer()                                       # single track, no subtitles: no questions
+            run("play", id="movie-tmdb-900002")
+            self.assertFalse([s for s in xbmcgui.SHOWN if s[0] == "select"])
+            ku.take_pending()
+        finally:
+            xbmcaddon.SETTINGS.update(audio_mode="0", subtitle_mode="0", resume_mode="0")
+
+    def test_39_sort_watchlist_and_catalog(self):
+        for cid in ("movie-tmdb-900001", "movie-tmdb-900002", "movie-tmdb-900004"):
+            run("watchlist_set", id=cid, on="1")
+        try:
+            run("watchlist")
+            url, li, folder = xbmcplugin.DIR["items"][0]
+            self.assertEqual(li.getLabel(), "[B]Sort:[/B] Date added (newest first)")
+            self.assertEqual(labels(), ["Multi Track Film (2018)", "Another Film (2019)", "Sample Film (2020)"])
+            answer(2)                                      # Title A-Z
+            run(**params_of(url))
+            self.assertEqual(xbmcaddon.SETTINGS["watchlist_sort"], "2")
+            self.assertIn("Container.Update(plugin://plugin.video.granary/?action=watchlist,replace)", xbmc.BUILTINS)
+            run("watchlist")
+            self.assertEqual(labels(), ["Another Film (2019)", "Multi Track Film (2018)", "Sample Film (2020)"])
+            url, li, folder = find("Sample Film")
+            self.assertIn("Remove from Silo Watchlist", [m[0] for m in li.menu])
+            xbmcaddon.SETTINGS["watchlist_sort"] = "4"     # release date, newest first
+            run("watchlist")
+            self.assertEqual(labels(), ["Sample Film (2020)", "Another Film (2019)", "Multi Track Film (2018)"])
+            # Catalog lists re-open with the new sort in their address.
+            run("catalog", type="movie", sort="title")
+            url, li, folder = xbmcplugin.DIR["items"][0]
+            self.assertEqual(li.getLabel(), "[B]Sort:[/B] Title A-Z")
+            answer(3)                                      # Title Z-A
+            run(**params_of(url))
+            new = [b for b in xbmc.BUILTINS if b.startswith("Container.Update(") and "action=catalog" in b][-1]
+            self.assertIn("sort=-title", new)
+            run(**params_of(new[len("Container.Update("):-len(",replace)")]))
+            self.assertEqual(labels()[0], "Sample Film (2020)")
+        finally:
+            xbmcaddon.SETTINGS["watchlist_sort"] = "0"
+            for cid in ("movie-tmdb-900001", "movie-tmdb-900002", "movie-tmdb-900004"):
+                run("watchlist_set", id=cid, on="0")
+
+    def test_33_device_code_sign_in(self):
+        st = ku.state()
+        saved = dict(st.data)
+        st.clear_session()
+
+        def approve():
+            # Wait for the add-on to show the code, then approve it as the user.
+            for _ in range(100):
+                prog = [s for s in xbmcgui.SHOWN if s[0] == "progress"]
+                if prog:
+                    text = prog[0][1]
+                    code = text.split("enter the code")[1].split("[B]")[1].split("[/B]")[0]
+                    admin_call("POST", "/auth/device/approve", {"code": code.replace("-", "")}, token=self.token)
+                    return
+                time.sleep(0.2)
+
+        answer(0)  # method 0 = code
+        t = threading.Thread(target=approve)
+        t.start()
+        try:
+            ok = __import__("granary.signin", fromlist=["x"]).login()
+        finally:
+            t.join()
+        self.assertTrue(ok)
+        st = ku.state()
+        self.assertTrue(st.signed_in)
+        self.assertTrue(st.get("profile_id"))
+        run("catalog", type="movie", sort="title")
+        self.assertIn("Sample Film (2020)", labels())
+        if not st.get("profile_id"):
+            st.update(**saved)
+
+    def test_34_pin_profile(self):
+        try:
+            prof = admin_call("POST", "/profiles", {"name": "Locked", "pin": "4321"}, token=self.token)
+        except Exception:  # noqa: BLE001  (already exists from an earlier run)
+            prof = [p for p in admin_call("GET", "/profiles", token=self.token)["items"] if p["name"] == "Locked"][0]
+        try:
+            client = ku.client()
+            profiles = client.profiles()
+            idx = [p["id"] for p in profiles].index(prof["id"])
+            answer(idx, "4321")
+            ok = __import__("granary.signin", fromlist=["x"]).choose_profile(client, force=True)
+            self.assertTrue(ok)
+            st = ku.state()
+            self.assertEqual(st.get("profile_id"), prof["id"])
+            self.assertTrue(st.get("profile_token"))
+            run("catalog", type="movie", sort="title")
+            self.assertIn("Sample Film (2020)", labels())
+            # Wrong PIN is refused.
+            answer(idx, "0000")
+            self.assertFalse(__import__("granary.signin", fromlist=["x"]).choose_profile(client, force=True))
+        finally:
+            admin_call("DELETE", "/profiles/" + prof["id"], token=self.token, profile=self.profile)
+            st = ku.state()
+            st.update(profile_id=self.profile, profile_name="Tester", profile_token=None)
+
+    def test_40_token_refresh(self):
+        st = ku.state()
+        st.update(access_token="expired-garbage")
+        run("favorites")
+        self.assertTrue(xbmcplugin.DIR["ended"])
+        self.assertNotEqual(ku.state().get("access_token"), "expired-garbage")
+
+    def test_99_sign_out(self):
+        answer(True)
+        run("logout")
+        self.assertFalse(ku.state().signed_in)
+        run()
+        self.assertEqual(labels()[0], "[B]Sign in to Silo[/B]")
+
+
+if __name__ == "__main__":
+    unittest.main()

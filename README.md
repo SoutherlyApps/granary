@@ -1,0 +1,168 @@
+# Granary for Silo (Kodi add-on)
+
+A Kodi video add-on for the [Silo](https://siloserver.org) media server. Browse movies and TV, keep your **Silo Favorites and Watchlist** in sync, and pick the **edition** (Director's Cut, Theatrical...) and **version** (4K, 1080p...) each time you press play. JellyCon can't do the Watchlist, and Silo has no Kodi client of its own, which is why this exists.
+
+It talks to Silo's own `/api/v2` API, the same one the official Android, Apple and Roku apps use. It does not go through the Jellyfin compatibility layer.
+
+- Add-on id: `plugin.video.granary`. Name in Kodi: **Granary for Silo**. Searching the add-on browser for "Silo" finds it.
+- Works on Kodi 20 and later (Kodi 22 recommended). In daily use on an NVIDIA Shield (2019).
+- Status: v1.2.0, testing with friends. Found a problem? Use **Report a problem** inside Granary (see below).
+
+![Main menu](docs/kodi-main-menu.png)
+
+## Install
+
+1. Download [`dist/plugin.video.granary-1.2.0.zip`](dist/plugin.video.granary-1.2.0.zip) and get it onto your Kodi device: a network share Kodi can see, a USB stick, or (on Android TV) *Send Files to TV*.
+2. In Kodi: **Settings → System → Add-ons → Unknown sources: on**.
+3. **Settings → Add-ons → Install from zip file**, then pick the zip.
+4. **Add-ons → Video add-ons → Granary for Silo**.
+
+To update later, install the newer zip the same way. Settings and sign-in are kept.
+
+## First run
+
+1. Open Granary and choose **Sign in to Silo**.
+2. Enter your server address: the same one you use for the Silo web app, e.g. `http://192.168.1.20:8090` or `https://silo.example.com`.
+3. Choose how to sign in:
+   - **With a code.** The TV shows an 8-digit code. On your phone, open `<server>/activate` (already signed in to Silo) and approve it. No typing passwords on the remote.
+   - **With username and password.**
+4. Pick your profile ("Who's watching?"). Profiles with a PIN ask for it.
+
+The session stays signed in and renews itself. *Switch profile* and *Sign out* are in the main menu and in Settings.
+
+## What's in it
+
+| Menu | What it shows |
+|---|---|
+| Home | Your Silo home rows, as configured in Silo |
+| Continue Watching | In-progress titles plus next episodes (Silo merges Next Up in here by default) |
+| Movies | A-Z, Recently added, Unwatched, Genres |
+| TV Shows | A-Z, Recently added, Next Up, Unwatched, Genres → seasons → episodes |
+| Favorites | Your Silo Favorites |
+| Watchlist | Your Silo Watchlist. Silo itself drops a series once you've watched all of it. |
+| Libraries | Each Silo video library |
+| Search | Movies, shows and episodes |
+
+**Context menu** (long-press OK or press *Menu* on any item):
+
+- *Play edition / version...*: always asks for edition and version, then audio track and subtitles.
+- *Play from beginning* (when there's a resume point).
+- *Add to / Remove from Silo Favorites*.
+- *Add to / Remove from Silo Watchlist*.
+- *Mark as watched / unwatched*.
+- *Go to series* (on episodes).
+
+Watched ticks, resume points and progress go back to Silo while you watch. The other Silo apps pick up where Kodi left off, and the other way round.
+
+## Editions and versions
+
+Silo groups the files of one movie into **editions** (Theatrical, Director's Cut, Extended...). Each edition holds one or more **versions** (4K HDR, 1080p...). Granary asks in two steps when there's a choice:
+
+![Choose edition](docs/kodi-choose-edition.png)
+
+1. **Edition**: shows each cut's running time and the qualities it comes in. The one you watched last is preselected. Otherwise the standard edition is.
+2. **Version**: for example `4K · HDR10 · HEVC · TrueHD 7.1 · 58.3 GB` or `FHD 1080p · H.264 · DD+ 5.1 · 12.1 GB`, with the last-played version marked.
+
+Then a resume prompt if you stopped partway. If you'd rather not be asked, use **Settings → Playback**: *Edition: last watched, else standard* and *Version: best quality*. *Play edition / version...* in the context menu still asks.
+
+The file you pick is the one that plays. Granary tells Silo never to switch to another cut behind your back.
+
+## Audio language and subtitles
+
+By default Silo picks the audio track and subtitles from your Silo profile's settings. To choose before each film instead, go to **Settings → Playback**:
+
+- **Audio language: Ask when there is more than one.** Lists each track by language and format, e.g. `Chinese · DTS-HD 5.1 — original language`, `German · AC3 5.1 — file default`. The track your profile would pick is preselected.
+- **Subtitles: Ask when available.** Lists *Off* plus every subtitle (forced, SDH and external files are marked).
+
+*Play edition / version...* in the context menu always asks both. You can still switch tracks during playback in Kodi's player as usual.
+
+## Sorting
+
+The **Watchlist**, **Favorites** and the Movie/TV lists start with a **Sort:** entry. Choose from:
+- date added (newest or oldest first)
+- title (A-Z or Z-A)
+- release date (newest or oldest first)
+- running time (shortest or longest first)
+
+The Watchlist and Favorites order is remembered. It's also under **Settings → Interface**. Silo doesn't allow rating or random order for these lists.
+
+## Playback
+
+- **Direct play first.** Kodi on the Shield plays nearly everything (HEVC, HDR10, Dolby Vision 5/8, TrueHD/DTS passthrough), so Granary asks Silo for the original file and Kodi plays it untouched. All audio and subtitle tracks remain switchable in Kodi's player as usual.
+- **Server conversion as a fallback.** When the original can't be sent as is, Silo converts it and Granary plays that HLS stream instead. Causes include: above *Maximum resolution*, an admin bitrate limit, remote access caps, or AV1 (the 2019 Shield has no AV1 decoder).
+- **External subtitles** (`.srt`/`.ass` files next to the video on the server) are added to the subtitle list automatically.
+
+## Settings
+
+| Section | Setting | Default |
+|---|---|---|
+| Server | Silo server address, Sign in, Switch profile, Sign out | |
+| Server (expert) | Verify HTTPS certificates | on |
+| Playback | Edition: ask / last watched | ask when there's more than one |
+| | Version: ask / best quality | ask when there's more than one |
+| | Maximum resolution: 4K / 1080p / 720p | 4K |
+| | Resume: ask / always / never | ask |
+| | Audio language: profile / ask | profile |
+| | Subtitles: profile / ask | profile |
+| | Load external subtitle files | on |
+| Playback → Device (advanced) | Allow server conversion | on |
+| | Device plays HDR10/HLG, Dolby Vision, AV1 | on, on, off |
+| Interface | Watchlist order, Favorites order | date added, newest first |
+| | Items per page (25/50/100), artwork size, debug logging | 50, large, off |
+
+## Widgets for skins
+
+Any Granary list can be a home-screen widget in skins that support them (Arctic Fuse, Aeon Nox, etc.). Useful paths:
+
+```
+plugin://plugin.video.granary/?action=section_type&type=continue_watching
+plugin://plugin.video.granary/?action=section_type&type=next_up
+plugin://plugin.video.granary/?action=catalog&type=movie&sort=-added_at
+plugin://plugin.video.granary/?action=catalog&type=series&sort=-added_at
+plugin://plugin.video.granary/?action=favorites
+plugin://plugin.video.granary/?action=watchlist
+```
+
+## Report a problem
+
+**Granary → Report a problem** (bottom of the main menu, or **Settings → Help**):
+
+1. If Kodi's debug logging is off, Granary offers to turn it on. Make the problem happen again, then come back.
+2. Granary collects the newest part of the Kodi log, optionally plus the previous session's log if Kodi crashed. Before anything leaves the TV, it removes:
+   - the Silo server address, tokens and signed links, passwords and PINs;
+   - account and profile names, e-mail, IP and MAC addresses;
+   - home-folder user names.
+3. It uploads the log and shows a **QR code**. Scan it with a phone and describe what went wrong. **A description is required**; empty or "doesn't work" reports are refused.
+4. The report becomes a GitHub issue. The phone shows the issue number, and so does the TV within a few seconds. Granary then offers to turn debug logging off again.
+
+Behind it is a small web service on Vercel (`relay/`, at https://granary-report.vercel.app). It stores logs privately in Vercel Blob and files issues with a GitHub token that never ships in the add-on. Report links expire after 48 hours.
+
+## Not included (yet)
+
+- Music, audiobooks, ebooks, manga, live TV, Watch Together, downloads.
+- Skip intro/credits markers and trickplay thumbnails.
+- Watchlist entries for titles that aren't in your library (Silo keeps these separately, by TMDB id).
+- Multi-part movies (CD1/CD2): only the first part plays.
+- An add-on repository for automatic updates: install new zips by hand.
+
+## Development
+
+```
+plugin.video.granary/        the add-on (what goes in the zip)
+  resources/lib/granary/
+    api.py        Silo /api/v2 client: login, refresh, profiles, catalog, lists, playback
+    playback.py   editions/versions, the playback start request, plan handling (no Kodi imports)
+    router.py     menus and actions
+    items.py      Silo item → Kodi ListItem (art, info, context menu)
+    player.py     the play flow: edition → version → tracks → resume → start → Kodi
+    service.py    background service: progress/stop reports, applies track choices
+    signin.py     sign-in by code or password, profile + PIN
+tests/                       unit tests + end-to-end tests against a real Silo server
+tools/build_zip.py           builds dist/plugin.video.granary-<version>.zip
+tools/silo-test-server.sh    builds and starts a throwaway Silo server with sample media
+tools/make_art.py            draws the icon and fanart
+```
+
+See [tests/README.md](tests/README.md) for running the tests and [CONTEXT.md](CONTEXT.md) for design notes.
+
+Unofficial. Not affiliated with Silo Media L.L.C. "Silo" is their trademark. Written from scratch against Silo's published API docs. No Silo client code is copied.

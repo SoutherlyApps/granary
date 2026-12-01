@@ -1,0 +1,145 @@
+"""Thin wrappers around the Kodi modules shared by the plugin and the service."""
+
+import json
+import os
+
+import xbmc
+import xbmcaddon
+import xbmcgui
+import xbmcvfs
+
+from granary.api import SiloClient, State
+
+ADDON_ID = "plugin.video.granary"
+ADDON = xbmcaddon.Addon(ADDON_ID)
+NAME = "Granary"
+HOME = xbmcgui.Window(10000)
+PENDING_PROP = "granary.pending_playback"
+
+
+def addon():
+    # Re-read so settings changed in the dialog are seen by the service.
+    return xbmcaddon.Addon(ADDON_ID)
+
+
+def version():
+    return ADDON.getAddonInfo("version")
+
+
+def profile_dir():
+    return xbmcvfs.translatePath(ADDON.getAddonInfo("profile"))
+
+
+def media_path(name):
+    return os.path.join(xbmcvfs.translatePath(ADDON.getAddonInfo("path")), "resources", "media", name)
+
+
+def log(msg, level=xbmc.LOGINFO):
+    xbmc.log("[%s] %s" % (ADDON_ID, msg), level)
+
+
+def debug(msg):
+    if setting_bool("debug_log"):
+        log(msg, xbmc.LOGINFO)
+
+
+def setting(key):
+    return addon().getSetting(key)
+
+
+def setting_bool(key):
+    try:
+        return addon().getSettingBool(key)
+    except Exception:  # noqa: BLE001 - older/odd setting values
+        return setting(key) == "true"
+
+
+def setting_int(key, default=0):
+    try:
+        return addon().getSettingInt(key)
+    except Exception:  # noqa: BLE001
+        try:
+            return int(setting(key))
+        except ValueError:
+            return default
+
+
+def set_setting(key, value):
+    addon().setSetting(key, value)
+
+
+def image_size():
+    return "large" if setting_int("image_size", 1) == 1 else "medium"
+
+
+def page_size():
+    return setting_int("page_size", 50) or 50
+
+
+def max_resolution():
+    return {0: "2160p", 1: "1080p", 2: "720p"}.get(setting_int("max_resolution", 0), "2160p")
+
+
+def device_name():
+    name = xbmc.getInfoLabel("System.FriendlyName") or "Kodi"
+    return name if "kodi" in name.lower() else "Kodi (%s)" % name
+
+
+def device_info():
+    model = xbmc.getInfoLabel("System.BuildVersionShort") or ""
+    return {
+        "platform": "kodi",
+        "os_version": (xbmc.getInfoLabel("System.OSVersionInfo") or "")[:120],
+        "manufacturer": "Kodi",
+        "model": ("Kodi " + model).strip()[:120],
+    }
+
+
+def state():
+    return State(os.path.join(profile_dir(), "state.json"))
+
+
+def client(st=None):
+    st = st or state()
+    url = setting("server_url")
+    if url:
+        from granary.api import normalise_server_url
+        url = normalise_server_url(url)
+        if url != st.get("server_url"):
+            if st.get("server_url"):
+                # The server changed: the old tokens belong to the old one.
+                st.clear_session()
+            st.update(server_url=url)
+    return SiloClient(st, verify_ssl=setting_bool("verify_ssl"), log=debug, device_name=device_name())
+
+
+def notify(msg, icon=xbmcgui.NOTIFICATION_INFO, ms=4000):
+    xbmcgui.Dialog().notification(NAME, msg, icon, ms)
+
+
+def error(msg):
+    log("error: %s" % msg, xbmc.LOGWARNING)
+    xbmcgui.Dialog().notification(NAME, msg, xbmcgui.NOTIFICATION_ERROR, 6000)
+
+
+def set_pending(data):
+    HOME.setProperty(PENDING_PROP, json.dumps(data))
+
+
+def take_pending():
+    raw = HOME.getProperty(PENDING_PROP)
+    HOME.clearProperty(PENDING_PROP)
+    if not raw:
+        return None
+    try:
+        return json.loads(raw)
+    except ValueError:
+        return None
+
+
+def peek_pending():
+    raw = HOME.getProperty(PENDING_PROP)
+    try:
+        return json.loads(raw) if raw else None
+    except ValueError:
+        return None

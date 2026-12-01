@@ -1,0 +1,137 @@
+"""End-to-end test of "Report a problem": real add-on code, real relay code
+(run locally with a fake GitHub), and a simulated phone filling in the form.
+
+    python3 -m unittest tests/test_report.py -v      (needs node + relay/node_modules)
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from urllib import parse, request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+LOGDIR = tempfile.mkdtemp(prefix="granary-logs-")
+os.environ["GRANARY_TEST_LOGPATH"] = LOGDIR
+os.environ.setdefault("GRANARY_TEST_PROFILE", tempfile.mkdtemp(prefix="granary-"))
+sys.path.insert(0, os.path.join(HERE, "kodistub"))
+sys.path.insert(0, os.path.join(ROOT, "plugin.video.granary", "resources", "lib"))
+
+import xbmc  # noqa: E402
+import xbmcaddon  # noqa: E402
+import xbmcgui  # noqa: E402
+
+from granary import kodiutils as ku  # noqa: E402
+from granary import report  # noqa: E402
+
+HAVE_NODE = shutil.which("node") and os.path.isdir(os.path.join(ROOT, "relay", "node_modules"))
+
+KODI_LOG = """2026-12-01 08:15:01.000 T:1 info <general>: Starting Kodi (22.0)
+2026-12-01 08:15:02.000 T:1 info <general>: [plugin.video.granary] GET http://silo.home.example:8090/api/v2/catalog/items/movie-1
+2026-12-01 08:15:03.000 T:1 info <general>: VideoPlayer::OpenFile: http://silo.home.example:8090/api/v2/stream/x?st=eyJhbGciOiJIUzI1NiJ9.eyJzaWQiOiJ4eHh4eHh4eCJ9.c2lnbmF0dXJlc2ln
+2026-12-01 08:15:04.000 T:1 error <general>: CVideoPlayer::OpenInputStream - error opening
+2026-12-01 08:15:05.000 T:1 info <general>: [plugin.video.granary] signed in as friendname
+"""
+
+
+@unittest.skipUnless(HAVE_NODE, "needs node and `npm install` in relay/")
+class ReportFlow(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.proc = subprocess.Popen(["node", os.path.join(ROOT, "relay", "test", "serve-local.js")],
+                                    stdout=subprocess.PIPE, text=True)
+        cls.info = json.loads(cls.proc.stdout.readline())
+        xbmcaddon.SETTINGS["report_url"] = cls.info["relay"]
+        xbmc.CONDITIONS["System.Platform.Android"] = True
+        with open(os.path.join(LOGDIR, "kodi.log"), "w") as fh:
+            fh.write(KODI_LOG)
+        with open(os.path.join(LOGDIR, "kodi.old.log"), "w") as fh:
+            fh.write("2026-11-30 22:00:00.000 T:1 fatal <general>: previous session crashed here\n")
+        st = ku.state()
+        st.update(server_url="http://silo.home.example:8090", username="friendname", profile_name="Friend")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.proc.terminate()
+
+    def issues(self):
+        with open(os.path.join(self.info["store"], "issues.json")) as fh:
+            return json.load(fh)
+
+    def test_1_debug_off_offers_to_turn_it_on(self):
+        xbmc.JSONRPC_SETTINGS["debug.showloginfo"] = False
+        xbmcgui.RESPONSES[:] = [1]            # "Turn on debug logging"
+        report.run()
+        self.assertTrue(xbmc.JSONRPC_SETTINGS["debug.showloginfo"])
+        self.assertEqual(xbmcaddon.SETTINGS["debug_log"], "true")
+        self.assertEqual(xbmcaddon.SETTINGS["report_debug_by_us"], "true")
+        self.assertEqual(xbmcgui.WindowDialog.INSTANCES, [])   # nothing uploaded yet
+
+    def test_2_full_report_from_tv_to_issue(self):
+        xbmc.JSONRPC_SETTINGS["debug.showloginfo"] = True
+        xbmcgui.RESPONSES[:] = [True, True]   # include previous log; then "Turn off" debug afterwards
+        result = {}
+
+        def phone():
+            # Wait for the QR window, then do what the phone does.
+            for _ in range(200):
+                if xbmcgui.WindowDialog.INSTANCES:
+                    break
+                time.sleep(0.05)
+            win = xbmcgui.WindowDialog.INSTANCES[-1]
+            url = win.text.text.split("[B]")[1].split("[/B]")[0]
+            result["url"] = url
+            page = request.urlopen(url).read().decode()
+            result["page"] = page
+            rid = url.rsplit("/", 1)[1]
+            short = parse.urlencode({"id": rid, "title": "Film won't play", "description": "short"}).encode()
+            try:
+                request.urlopen(request.Request(self.info["relay"] + "/api/report", data=short))
+            except Exception as exc:  # noqa: BLE001
+                result["short_status"] = getattr(exc, "code", None)
+            good = parse.urlencode({"id": rid, "title": "4K film won't play",
+                                    "description": "I pressed play on the 4K version of Police Story and it spun, then failed."}).encode()
+            result["done"] = request.urlopen(request.Request(self.info["relay"] + "/api/report", data=good)).read().decode()
+            for _ in range(100):
+                if "Issue #" in win.status.label:
+                    break
+                time.sleep(0.1)
+            result["tv_status"] = win.status.label
+            win.onAction(xbmcgui.Action(92))   # Back
+
+        t = threading.Thread(target=phone)
+        t.start()
+        report.run()
+        t.join(30)
+
+        self.assertEqual(result["short_status"], 422)          # description is required
+        self.assertIn("What happened?", result["page"])
+        self.assertIn("Issue <strong>#1</strong>", result["done"])
+        self.assertIn("Issue #1 created", result["tv_status"])
+        issue = self.issues()[0]
+        self.assertEqual(issue["title"], "[Kodi] 4K film won't play")
+        body = issue["body"]
+        self.assertIn("Police Story", body)
+        self.assertIn("| Granary | 1.", body)
+        self.assertIn("| Platform | Android |", body)
+        self.assertIn("CVideoPlayer::OpenInputStream", body)
+        for secret in ("silo.home.example", "eyJhbGci", "friendname"):
+            self.assertNotIn(secret, body)
+        log = request.urlopen(self.info["relay"] + "/l/" + result["url"].rsplit("/", 1)[1]).read().decode()
+        self.assertIn("previous session crashed here", log)
+        self.assertIn("<silo-server>", log)
+        self.assertNotIn("friendname", log)
+        # Debug logging switched back off as asked.
+        self.assertFalse(xbmc.JSONRPC_SETTINGS["debug.showloginfo"])
+        self.assertEqual(xbmcaddon.SETTINGS["report_debug_by_us"], "false")
+
+
+if __name__ == "__main__":
+    unittest.main()

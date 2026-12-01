@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<addon id="plugin.video.granary" name="Granary for Silo" version="1.2.0" provider-name="andrewf13">
+    <requires>
+        <import addon="xbmc.python" version="3.0.0"/>
+    </requires>
+    <extension point="xbmc.python.pluginsource" library="default.py">
+        <provides>video</provides>
+    </extension>
+    <extension point="xbmc.service" library="service.py" start="login"/>
+    <extension point="xbmc.addon.metadata">
+        <summary lang="en_GB">Silo media server client: movies, TV, Favorites and Watchlist</summary>
+        <description lang="en_GB">Browse and play your Silo media server (siloserver.org) in Kodi. Home rows, Movies, TV Shows, Continue Watching, Next Up, Favorites and the Silo Watchlist, with a choice of edition (Director's Cut, Theatrical ...) and version (4K, 1080p ...) at playback. Watched status and resume points sync back to Silo.</description>
+        <disclaimer lang="en_GB">Unofficial client. Not affiliated with Silo Media L.L.C.</disclaimer>
+        <platform>all</platform>
+        <license>Private use</license>
+        <source>https://github.com/andrewf13/personal</source>
+        <news>1.2.0 - Report a problem: sends a cleaned Kodi log, then scan a QR code to describe the problem on your phone; it becomes a GitHub issue. 1.1.0 - Choose audio language and subtitles before playback (Settings > Playback); sort Watchlist, Favorites, Movies and TV by date added, title, release date or running time. 1.0.1 - Fix playback failing for some files (Dolby Vision profile 7, LPCM audio, non-default audio language, embedded subtitles): they now direct play. 1.0.0 - First release: sign-in (password or code), profiles, browsing, Favorites, Watchlist, editions and versions, resume and watched sync.</news>
+        <assets>
+            <icon>resources/media/icon.png</icon>
+            <fanart>resources/media/fanart.jpg</fanart>
+        </assets>
+    </extension>
+</addon>

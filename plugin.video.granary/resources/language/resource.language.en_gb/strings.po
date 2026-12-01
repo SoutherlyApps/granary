@@ -1,0 +1,283 @@
+# Kodi Media Center language file
+# Addon Name: Granary for Silo
+# Addon id: plugin.video.granary
+msgid ""
+msgstr ""
+"Project-Id-Version: plugin.video.granary\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: en_GB\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgctxt "#30100"
+msgid "Server"
+msgstr ""
+
+msgctxt "#30101"
+msgid "Silo server address"
+msgstr ""
+
+msgctxt "#30102"
+msgid "For example http://192.168.1.20:8090 or https://silo.example.com. Use the same address you use for the Silo web app."
+msgstr ""
+
+msgctxt "#30103"
+msgid "Sign in..."
+msgstr ""
+
+msgctxt "#30104"
+msgid "Switch profile..."
+msgstr ""
+
+msgctxt "#30105"
+msgid "Sign out"
+msgstr ""
+
+msgctxt "#30106"
+msgid "Verify HTTPS certificates"
+msgstr ""
+
+msgctxt "#30107"
+msgid "Turn off only for a server with a self-signed certificate on your home network."
+msgstr ""
+
+msgctxt "#30200"
+msgid "Playback"
+msgstr ""
+
+msgctxt "#30201"
+msgid "Edition (Director's Cut, Theatrical...)"
+msgstr ""
+
+msgctxt "#30202"
+msgid "When a movie has more than one edition, ask which one to play, or play the one you watched last (else the standard edition)."
+msgstr ""
+
+msgctxt "#30203"
+msgid "Ask when there is more than one"
+msgstr ""
+
+msgctxt "#30204"
+msgid "Last watched, else standard"
+msgstr ""
+
+msgctxt "#30205"
+msgid "Version (4K, 1080p...)"
+msgstr ""
+
+msgctxt "#30206"
+msgid "When an edition has more than one file, ask which one to play, or play the best quality within the maximum resolution."
+msgstr ""
+
+msgctxt "#30207"
+msgid "Best quality"
+msgstr ""
+
+msgctxt "#30208"
+msgid "Maximum resolution"
+msgstr ""
+
+msgctxt "#30209"
+msgid "Used to pick the best version automatically, and sent to the server so it converts larger files."
+msgstr ""
+
+msgctxt "#30210"
+msgid "4K (2160p)"
+msgstr ""
+
+msgctxt "#30211"
+msgid "1080p"
+msgstr ""
+
+msgctxt "#30212"
+msgid "720p"
+msgstr ""
+
+msgctxt "#30213"
+msgid "Resume"
+msgstr ""
+
+msgctxt "#30214"
+msgid "Ask"
+msgstr ""
+
+msgctxt "#30215"
+msgid "Always resume"
+msgstr ""
+
+msgctxt "#30216"
+msgid "Always start from the beginning"
+msgstr ""
+
+msgctxt "#30217"
+msgid "Load external subtitle files"
+msgstr ""
+
+msgctxt "#30218"
+msgid "Add the server's external subtitle files (.srt, .ass) to the subtitle list during playback."
+msgstr ""
+
+msgctxt "#30220"
+msgid "Device"
+msgstr ""
+
+msgctxt "#30221"
+msgid "Allow server conversion (transcoding)"
+msgstr ""
+
+msgctxt "#30222"
+msgid "When the original file cannot be sent as is (bitrate limits, remote access), let the server convert it. Off: such files fail to play."
+msgstr ""
+
+msgctxt "#30223"
+msgid "Device plays HDR10 / HLG"
+msgstr ""
+
+msgctxt "#30224"
+msgid "Device plays Dolby Vision"
+msgstr ""
+
+msgctxt "#30225"
+msgid "NVIDIA Shield (2019) plays Dolby Vision profiles 5 and 8."
+msgstr ""
+
+msgctxt "#30226"
+msgid "Device decodes AV1"
+msgstr ""
+
+msgctxt "#30227"
+msgid "Leave off on NVIDIA Shield (2019): it has no AV1 hardware decoder, so the server converts AV1 files."
+msgstr ""
+
+msgctxt "#30300"
+msgid "Interface"
+msgstr ""
+
+msgctxt "#30301"
+msgid "Items per page"
+msgstr ""
+
+msgctxt "#30302"
+msgid "25"
+msgstr ""
+
+msgctxt "#30303"
+msgid "50"
+msgstr ""
+
+msgctxt "#30304"
+msgid "100"
+msgstr ""
+
+msgctxt "#30305"
+msgid "Artwork size"
+msgstr ""
+
+msgctxt "#30306"
+msgid "Large looks sharper on a 4K TV but loads more slowly."
+msgstr ""
+
+msgctxt "#30307"
+msgid "Medium"
+msgstr ""
+
+msgctxt "#30308"
+msgid "Large"
+msgstr ""
+
+msgctxt "#30309"
+msgid "Debug logging"
+msgstr ""
+
+msgctxt "#30230"
+msgid "Audio language"
+msgstr ""
+
+msgctxt "#30231"
+msgid "Use the audio language from your Silo profile, or ask which track to play before each movie or episode with more than one (the list marks the film's original language)."
+msgstr ""
+
+msgctxt "#30232"
+msgid "Use my Silo profile setting"
+msgstr ""
+
+msgctxt "#30233"
+msgid "Ask when there is more than one"
+msgstr ""
+
+msgctxt "#30234"
+msgid "Subtitles"
+msgstr ""
+
+msgctxt "#30235"
+msgid "Use your Silo profile's subtitle setting, or ask (including Off) before each movie or episode that has subtitles."
+msgstr ""
+
+msgctxt "#30236"
+msgid "Ask when available"
+msgstr ""
+
+msgctxt "#30310"
+msgid "Watchlist order"
+msgstr ""
+
+msgctxt "#30311"
+msgid "Favorites order"
+msgstr ""
+
+msgctxt "#30320"
+msgid "Date added (newest first)"
+msgstr ""
+
+msgctxt "#30321"
+msgid "Date added (oldest first)"
+msgstr ""
+
+msgctxt "#30322"
+msgid "Title A-Z"
+msgstr ""
+
+msgctxt "#30323"
+msgid "Title Z-A"
+msgstr ""
+
+msgctxt "#30324"
+msgid "Release date (newest first)"
+msgstr ""
+
+msgctxt "#30325"
+msgid "Release date (oldest first)"
+msgstr ""
+
+msgctxt "#30326"
+msgid "Running time (shortest first)"
+msgstr ""
+
+msgctxt "#30327"
+msgid "Running time (longest first)"
+msgstr ""
+
+msgctxt "#30400"
+msgid "Help"
+msgstr ""
+
+msgctxt "#30401"
+msgid "Report a problem..."
+msgstr ""
+
+msgctxt "#30402"
+msgid "Send your Kodi log and a description of the problem to the Granary developer. You describe it on your phone by scanning a QR code; it becomes a GitHub issue you can follow."
+msgstr ""
+
+msgctxt "#30403"
+msgid "Report service address"
+msgstr ""
+
+msgctxt "#30404"
+msgid "Leave empty to use the default service."
+msgstr ""
+
+msgctxt "#30405"
+msgid "Debug logging was turned on for a report"
+msgstr ""

@@ -1,0 +1,124 @@
+"""Minimal stand-in for Kodi's xbmc module (tests only)."""
+import time as _time
+
+LOGDEBUG, LOGINFO, LOGWARNING, LOGERROR = 0, 1, 2, 3
+LOGS = []
+BUILTINS = []
+JSONRPC_SETTINGS = {"debug.showloginfo": False}
+JSONRPC_CALLS = []
+INFOLABELS = {"System.FriendlyName": "Kodi", "System.BuildVersionShort": "22.0",
+              "System.BuildVersion": "22.0 (22.0.0) Git:test", "System.OSVersionInfo": "Android 11",
+              "Container.FolderPath": "plugin://plugin.video.granary/"}
+CONDITIONS = {}
+
+
+def log(msg, level=LOGDEBUG):
+    LOGS.append((level, msg))
+
+
+def executebuiltin(cmd, wait=False):
+    BUILTINS.append(cmd)
+
+
+def getInfoLabel(label):
+    return INFOLABELS.get(label, "")
+
+
+def executeJSONRPC(raw):
+    import json
+    req = json.loads(raw)
+    JSONRPC_CALLS.append(req)
+    p = req.get("params") or {}
+    if req["method"] == "Settings.GetSettingValue":
+        return json.dumps({"id": 1, "jsonrpc": "2.0", "result": {"value": JSONRPC_SETTINGS.get(p["setting"])}})
+    if req["method"] == "Settings.SetSettingValue":
+        JSONRPC_SETTINGS[p["setting"]] = p["value"]
+        return json.dumps({"id": 1, "jsonrpc": "2.0", "result": True})
+    return json.dumps({"id": 1, "jsonrpc": "2.0", "error": {"message": "unsupported"}})
+
+
+def getCondVisibility(cond):
+    return CONDITIONS.get(cond, False)
+
+
+def sleep(ms):
+    pass
+
+
+def getLocalizedString(i):
+    return str(i)
+
+
+class Monitor(object):
+    def abortRequested(self):
+        return False
+
+    def waitForAbort(self, t=0):
+        _time.sleep(t)
+        return False
+
+
+class Actor(object):
+    def __init__(self, name="", role="", order=-1, thumbnail=""):
+        self.name = name
+
+
+class InfoTagVideo(object):
+    def __init__(self):
+        self.data = {}
+
+    def __getattr__(self, name):
+        if name.startswith("set"):
+            def setter(*a, **k):
+                self.data[name[3:].lower()] = a[0] if len(a) == 1 else a
+            return setter
+        raise AttributeError(name)
+
+
+class Player(object):
+    """Scriptable player: tests set `position`, `file`, `playing`."""
+    position = 0.0
+    file = ""
+    playing = False
+    PLAYED = []
+
+    def __init__(self):
+        pass
+
+    def play(self, item="", listitem=None, windowed=False, startpos=-1):
+        Player.PLAYED.append(item)
+
+    def getTime(self):
+        if not Player.playing:
+            raise RuntimeError("not playing")
+        return Player.position
+
+    def getPlayingFile(self):
+        if not Player.playing:
+            raise RuntimeError("not playing")
+        return Player.file
+
+    def isPlaying(self):
+        return Player.playing
+
+    def stop(self):
+        Player.playing = False
+
+    AUDIO = []
+    SUBS = []
+    CALLS = []
+
+    def showSubtitles(self, on):
+        Player.CALLS.append(("showSubtitles", on))
+
+    def getAvailableAudioStreams(self):
+        return list(Player.AUDIO)
+
+    def getAvailableSubtitleStreams(self):
+        return list(Player.SUBS)
+
+    def setAudioStream(self, i):
+        Player.CALLS.append(("setAudioStream", i))
+
+    def setSubtitleStream(self, i):
+        Player.CALLS.append(("setSubtitleStream", i))

@@ -1,0 +1,22 @@
+name: Problem (without Kodi)
+description: Report a problem here if you can't use "Report a problem" in Granary.
+labels: ["web-report"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead? Which film or episode? Any message on screen?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen again
+  - type: input
+    id: versions
+    attributes:
+      label: Granary and Kodi versions, device
+      placeholder: Granary 1.2.0, Kodi 22, NVIDIA Shield
+    validations:
+      required: true

@@ -1,0 +1,446 @@
+"""Plugin entry point: menus and actions."""
+
+import json
+from urllib.parse import parse_qsl
+
+import xbmc
+import xbmcgui
+import xbmcplugin
+
+from granary import items, signin
+from granary import kodiutils as ku
+from granary.api import NotSignedIn, SiloError
+
+UNWATCHED = json.dumps([{"match": "all", "rules": [{"field": "watched", "op": "is", "value": False}]}],
+                       separators=(",", ":"))
+
+
+class Ctx(object):
+    def __init__(self, argv):
+        self.base = argv[0]
+        self.handle = int(argv[1]) if len(argv) > 1 and argv[1].lstrip("-").isdigit() else -1
+        self.params = dict(parse_qsl((argv[2] if len(argv) > 2 else "").lstrip("?")))
+        self.client = ku.client()
+
+    def p(self, key, default=None):
+        return self.params.get(key, default)
+
+
+# ------------------------------------------------------------------ listing helpers
+def _finish(ctx, entries, content="videos", sort=False, cache=False, category=None):
+    if category:
+        xbmcplugin.setPluginCategory(ctx.handle, category)
+    xbmcplugin.setContent(ctx.handle, content)
+    xbmcplugin.addDirectoryItems(ctx.handle, entries, len(entries))
+    if sort:
+        xbmcplugin.addSortMethod(ctx.handle, xbmcplugin.SORT_METHOD_LABEL_IGNORE_THE)
+        xbmcplugin.addSortMethod(ctx.handle, xbmcplugin.SORT_METHOD_VIDEO_YEAR)
+        xbmcplugin.addSortMethod(ctx.handle, xbmcplugin.SORT_METHOD_DATEADDED)
+    else:
+        xbmcplugin.addSortMethod(ctx.handle, xbmcplugin.SORT_METHOD_UNSORTED)
+    xbmcplugin.endOfDirectory(ctx.handle, succeeded=True, cacheToDisc=cache)
+
+
+def _content_for(item_list):
+    types = {i.get("type") for i in item_list}
+    if types == {"movie"}:
+        return "movies"
+    if types == {"series"}:
+        return "tvshows"
+    if types == {"episode"}:
+        return "episodes"
+    if types == {"season"}:
+        return "seasons"
+    return "videos"
+
+
+def _entries(ctx, item_list, show_series=True):
+    out = []
+    for it in item_list:
+        built = items.build(it, ctx.client, show_series=show_series)
+        if built:
+            out.append(built)
+    return out
+
+
+# ------------------------------------------------------------------ menus
+def root(ctx):
+    st = ctx.client.state
+    entries = []
+    if not st.signed_in:
+        entries.append(items.folder_item("[B]Sign in to Silo[/B]", "login", "DefaultUser.png",
+                                         "Connect Granary to your Silo server."))
+        entries.append(items.folder_item("Settings", "settings", "DefaultAddonProgram.png"))
+        return _finish(ctx, entries, "files")
+    who = st.get("profile_name") or st.get("username") or ""
+    entries += [
+        items.folder_item("Home", "home", "DefaultAddonVideo.png", "Your Silo home rows."),
+        items.folder_item("Continue Watching", "section_type", "DefaultInProgressShows.png",
+                          "Resume what you started, plus the next episodes of shows you are watching.",
+                          type="continue_watching"),
+        items.folder_item("Movies", "movies_menu", "DefaultMovies.png"),
+        items.folder_item("TV Shows", "shows_menu", "DefaultTVShows.png"),
+        items.folder_item("Favorites", "favorites", "DefaultFavourites.png", "Your Silo Favorites."),
+        items.folder_item("Watchlist", "watchlist", "DefaultPlaylist.png", "Your Silo Watchlist."),
+        items.folder_item("Libraries", "libraries", "DefaultVideoPlaylists.png"),
+        items.folder_item("Search", "search", "DefaultAddonsSearch.png"),
+    ]
+    entries.append(items.folder_item("Switch profile (%s)" % who if who else "Switch profile", "profile",
+                                     "DefaultUser.png"))
+    entries.append(items.folder_item("Settings", "settings", "DefaultAddonProgram.png"))
+    entries.append(items.folder_item("Report a problem", "report", "DefaultIconWarning.png",
+                                     "Send your Kodi log and a description to the Granary developer."))
+    _finish(ctx, entries, "files")
+
+
+def movies_menu(ctx):
+    entries = [
+        items.folder_item("All movies (A-Z)", "catalog", "DefaultMovies.png", type="movie", sort="title"),
+        items.folder_item("Recently added", "catalog", "DefaultRecentlyAddedMovies.png", type="movie", sort="-added_at"),
+        items.folder_item("Unwatched", "catalog", "DefaultMovies.png", type="movie", sort="title", groups=UNWATCHED),
+        items.folder_item("Genres", "genres", "DefaultGenre.png", type="movie"),
+    ]
+    _finish(ctx, entries, "files", category="Movies")
+
+
+def shows_menu(ctx):
+    entries = [
+        items.folder_item("All TV shows (A-Z)", "catalog", "DefaultTVShows.png", type="series", sort="title"),
+        items.folder_item("Recently added", "catalog", "DefaultRecentlyAddedEpisodes.png", type="series", sort="-added_at"),
+        items.folder_item("Next Up", "section_type", "DefaultInProgressShows.png", type="next_up"),
+        items.folder_item("Unwatched", "catalog", "DefaultTVShows.png", type="series", sort="title", groups=UNWATCHED),
+        items.folder_item("Genres", "genres", "DefaultGenre.png", type="series"),
+    ]
+    _finish(ctx, entries, "files", category="TV Shows")
+
+
+def home(ctx):
+    sections = ctx.client.home_sections(item_limit=1, image_size="medium")
+    entries = []
+    for s in sections:
+        if not s.get("total_count") and not s.get("items"):
+            continue
+        entries.append(items.folder_item(s.get("title") or s.get("section_type") or "?", "section",
+                                         "DefaultFolder.png", id=s["id"], title=s.get("title")))
+    if not entries:
+        entries.append(items.folder_item("Nothing here yet", "home"))
+    _finish(ctx, entries, "files", category="Home")
+
+
+def section(ctx):
+    data = ctx.client.home_section_items(ctx.p("id"), item_limit=100, image_size=ku.image_size())
+    lst = data.get("items") or []
+    _finish(ctx, _entries(ctx, lst), _content_for(lst), category=ctx.p("title") or data.get("title"))
+
+
+def section_type(ctx):
+    """Continue Watching / Next Up, found by section type so widgets keep working."""
+    want = ctx.p("type")
+    sections = ctx.client.home_sections(item_limit=1, image_size="medium")
+    match = [s for s in sections if s.get("section_type") == want]
+    if match:
+        ctx.params["id"] = match[0]["id"]
+        ctx.params["title"] = match[0].get("title")
+        return section(ctx)
+    if want == "next_up":
+        # Silo merges Next Up into Continue Watching by default: show its episodes.
+        cw = [s for s in sections if s.get("section_type") == "continue_watching"]
+        if cw:
+            data = ctx.client.home_section_items(cw[0]["id"], item_limit=100, image_size=ku.image_size())
+            eps = [i for i in data.get("items") or [] if i.get("type") == "episode"]
+            return _finish(ctx, _entries(ctx, eps), "episodes", category="Next Up")
+    if want == "continue_watching":
+        # Fallback: the in-progress list.
+        prog = ctx.client.progress(limit=50).get("items") or []
+        lst = []
+        for p in prog:
+            try:
+                lst.append(ctx.client.item(p["media_item_id"], image_size=ku.image_size()))
+            except SiloError:
+                pass
+        return _finish(ctx, _entries(ctx, lst), _content_for(lst), category="Continue Watching")
+    _finish(ctx, [], "videos")
+
+
+def catalog(ctx):
+    params = {k: v for k, v in ctx.params.items() if k not in ("action", "page")}
+    params.setdefault("limit", ku.page_size())
+    params["image_size"] = ku.image_size()
+    data = ctx.client.catalog(**params)
+    lst = data.get("items") or []
+    entries = []
+    if not ctx.p("cursor") and not ctx.p("q"):
+        base = {k: v for k, v in ctx.params.items() if k not in ("action", "cursor", "sort")}
+        entries.append(_sort_entry(ctx.p("sort") or "", target="catalog", **base))
+    entries += _entries(ctx, lst)
+    nxt = (data.get("page") or {})
+    if nxt.get("has_more") and nxt.get("next_cursor"):
+        p = dict(ctx.params)
+        p.pop("action", None)
+        p["cursor"] = nxt["next_cursor"]
+        entries.append(items.next_page("catalog", **p))
+    total = data.get("total")
+    cat = None
+    if total is not None:
+        cat = "%d items" % total
+    _finish(ctx, entries, _content_for(lst), category=cat)
+
+
+def genres(ctx):
+    t = ctx.p("type")
+    names = []
+    try:
+        data = ctx.client.get("/catalog/filters/search", facet="genre", type=t, limit=100)
+        for v in (data or {}).get("values") or []:
+            names.append(v.get("value") or v.get("name") if isinstance(v, dict) else v)
+    except SiloError:
+        pass
+    if not names:
+        # Fallback: collect genres from the first pages of the catalog.
+        seen = set()
+        data = ctx.client.catalog(type=t, limit=200, image_size="small")
+        for it in data.get("items") or []:
+            for g in it.get("genres") or []:
+                seen.add(g)
+        names = sorted(seen)
+    entries = [items.folder_item(g, "catalog", "DefaultGenre.png", type=t, genre=g, sort="title")
+               for g in names if g]
+    _finish(ctx, entries, "files", category="Genres")
+
+
+def libraries(ctx):
+    entries = []
+    for lib in ctx.client.libraries():
+        if lib.get("type") not in ("movie", "movies", "tv", "show", "shows", "series", "mixed", "video", None):
+            continue
+        li_url, li, folder = items.folder_item(lib.get("name") or "?", "catalog", "DefaultVideoPlaylists.png",
+                                               scope="library", library_id=lib.get("id"), sort="title")
+        if lib.get("poster_url"):
+            li.setArt({"thumb": ctx.client.absolute(lib["poster_url"]), "icon": ctx.client.absolute(lib["poster_url"])})
+        entries.append((li_url, li, folder))
+    _finish(ctx, entries, "files", category="Libraries")
+
+
+def seasons(ctx):
+    sid = ctx.p("id")
+    lst = ctx.client.seasons(sid, image_size=ku.image_size())
+    if len(lst) == 1 and lst[0].get("season_number") is not None:
+        ctx.params.update(series=sid, season=str(lst[0]["season_number"]))
+        return episodes(ctx)
+    try:
+        series = ctx.client.item(sid, image_size=ku.image_size())
+    except SiloError:
+        series = {}
+    for s in lst:
+        s["type"] = "season"
+        s["series_id"] = sid
+        s.setdefault("series_title", series.get("title"))
+        if not s.get("poster_url"):
+            s["poster_url"] = series.get("poster_url")
+        s.setdefault("backdrop_url", series.get("backdrop_url"))
+        s.setdefault("overview", series.get("overview") if not s.get("overview") else s["overview"])
+    entries = _entries(ctx, lst, show_series=False)
+    _finish(ctx, entries, "seasons", category=series.get("title"))
+
+
+def episodes(ctx):
+    sid, season = ctx.p("series"), ctx.p("season")
+    lst = ctx.client.episodes(sid, season, image_size=ku.image_size())
+    try:
+        series = ctx.client.item(sid, image_size=ku.image_size())
+    except SiloError:
+        series = {}
+    for e in lst:
+        e["type"] = "episode"
+        e.setdefault("series_id", sid)
+        e.setdefault("series_title", series.get("title"))
+        e.setdefault("series_poster_url", series.get("poster_url"))
+        e.setdefault("series_backdrop_url", series.get("backdrop_url"))
+        if series.get("genres"):
+            e.setdefault("genres", series["genres"])
+    entries = _entries(ctx, lst, show_series=False)
+    xbmcplugin.addSortMethod(ctx.handle, xbmcplugin.SORT_METHOD_EPISODE)
+    title = series.get("title")
+    _finish(ctx, entries, "episodes", category=("%s - Season %s" % (title, season)) if title else None)
+
+
+def boxset(ctx):
+    data = ctx.client.get("/catalog/items/%s/box-set" % ctx.p("id"), image_size=ku.image_size()) or {}
+    lst = data.get("items") or data.get("members") or []
+    _finish(ctx, _entries(ctx, lst), _content_for(lst), category=data.get("title"))
+
+
+def _personal_list(ctx, action, title):
+    """Favorites / Watchlist through the catalog, which can sort them."""
+    sort = list_sort(action)
+    data = ctx.client.catalog(source=action, sort=sort, cursor=ctx.p("cursor"), limit=ku.page_size(),
+                              image_size=ku.image_size())
+    lst = data.get("items") or []
+    entries = []
+    if not ctx.p("cursor"):
+        entries.append(_sort_entry(sort, target=action))
+    entries += _entries(ctx, lst)
+    page = data.get("page") or {}
+    if page.get("has_more") and page.get("next_cursor"):
+        entries.append(items.next_page(action, cursor=page["next_cursor"]))
+    if not lst:
+        li_url, li, folder = items.folder_item("Your %s is empty" % title, "root")
+        entries.append((li_url, li, folder))
+    _finish(ctx, entries, _content_for(lst), category="%s - %s" % (title, sort_label(sort)))
+
+
+# ------------------------------------------------------------------ sorting
+SORTS = [
+    ("Date added (newest first)", "-added_at"),
+    ("Date added (oldest first)", "added_at"),
+    ("Title A-Z", "title"),
+    ("Title Z-A", "-title"),
+    ("Release date (newest first)", "-release_date"),
+    ("Release date (oldest first)", "release_date"),
+    ("Running time (shortest first)", "runtime"),
+    ("Running time (longest first)", "-runtime"),
+]
+LIST_SORT_SETTING = {"watchlist": "watchlist_sort", "favorites": "favorites_sort"}
+
+
+def list_sort(which):
+    idx = ku.setting_int(LIST_SORT_SETTING[which], 0)
+    return SORTS[idx][1] if 0 <= idx < len(SORTS) else SORTS[0][1]
+
+
+def sort_label(sort):
+    for label, key in SORTS:
+        if key == sort:
+            return label
+    return "Default order"
+
+
+def _sort_entry(current, target, **params):
+    li_url, li, folder = items.folder_item("[B]Sort:[/B] %s" % sort_label(current), "sort",
+                                           "DefaultIconInfo.png", "Change the order of this list.",
+                                           target=target, current=current, **params)
+    li.setProperty("SpecialSort", "top")
+    return li_url, li, folder
+
+
+def choose_sort(ctx):
+    current = ctx.p("current") or ""
+    keys = [k for _, k in SORTS]
+    pre = keys.index(current) if current in keys else 0
+    idx = xbmcgui.Dialog().select("Sort by", [label for label, _ in SORTS], preselect=pre)
+    if idx < 0:
+        return
+    target = ctx.p("target")
+    if target in LIST_SORT_SETTING:
+        ku.set_setting(LIST_SORT_SETTING[target], str(idx))
+        new_url = items.url(action=target)
+    else:
+        params = {k: v for k, v in ctx.params.items() if k not in ("action", "target", "current", "cursor")}
+        params["sort"] = SORTS[idx][1]
+        new_url = items.url(action="catalog", **params)
+    xbmc.executebuiltin("Container.Update(%s,replace)" % new_url)
+
+
+def favorites(ctx):
+    _personal_list(ctx, "favorites", "Favorites")
+
+
+def watchlist(ctx):
+    _personal_list(ctx, "watchlist", "Watchlist")
+
+
+def search(ctx):
+    query = ctx.p("q")
+    if not query:
+        query = xbmcgui.Dialog().input("Search Silo")
+        if not query:
+            return xbmcplugin.endOfDirectory(ctx.handle, succeeded=False)
+    data = ctx.client.catalog(q=query, limit=ku.page_size(), image_size=ku.image_size())
+    lst = [i for i in data.get("items") or [] if i.get("type") in items.SUPPORTED]
+    entries = _entries(ctx, lst)
+    if not entries:
+        ku.notify("No results for \"%s\"" % query)
+    _finish(ctx, entries, _content_for(lst), category="Search: %s" % query)
+
+
+# ------------------------------------------------------------------ actions (RunPlugin)
+def set_flag(ctx, kind):
+    cid, on = ctx.p("id"), ctx.p("on") == "1"
+    fn = {"favorite": ctx.client.set_favorite, "watchlist": ctx.client.set_watchlist,
+          "watched": ctx.client.set_watched}[kind]
+    fn(cid, on)
+    names = {"favorite": ("Added to Favorites", "Removed from Favorites"),
+             "watchlist": ("Added to Watchlist", "Removed from Watchlist"),
+             "watched": ("Marked as watched", "Marked as unwatched")}
+    ku.notify(names[kind][0 if on else 1])
+    xbmc.executebuiltin("Container.Refresh")
+
+
+def play(ctx):
+    from granary import player
+    player.play(ctx.handle, ctx.p("id"), ask=ctx.p("ask") == "1", start=ctx.p("start"))
+
+
+ROUTES = {
+    None: root, "root": root, "home": home, "section": section, "section_type": section_type,
+    "movies_menu": movies_menu, "shows_menu": shows_menu, "catalog": catalog, "genres": genres,
+    "libraries": libraries, "seasons": seasons, "episodes": episodes, "boxset": boxset,
+    "favorites": favorites, "watchlist": watchlist, "search": search, "play": play,
+}
+
+NO_LISTING = ("play", "favorite", "watchlist_set", "watched")
+
+
+def run(argv):
+    ctx = Ctx(argv)
+    action = ctx.p("action")
+    ku.debug("route %s %s" % (action, ctx.params))
+
+    # Menu entries that open dialogs: close the (empty) listing first.
+    if action in ("login", "logout", "profile", "settings", "sort", "report"):
+        _end_if_listing(ctx)
+        if action == "report":
+            from granary import report
+            report.run()
+        elif action == "sort":
+            choose_sort(ctx)
+        elif action == "login":
+            signin.login()
+        elif action == "logout":
+            signin.logout()
+        elif action == "profile":
+            signin.switch_profile()
+        else:
+            ku.addon().openSettings()
+        return
+
+    try:
+        if action in ("favorite", "watched"):
+            return set_flag(ctx, action)
+        if action == "watchlist_set":
+            return set_flag(ctx, "watchlist")
+        if action not in (None, "root") and not ctx.client.state.signed_in:
+            raise NotSignedIn()
+        if ctx.client.state.signed_in and not ctx.client.state.has_profile and action not in (None, "root"):
+            if not signin.choose_profile(ctx.client):
+                raise NotSignedIn()
+        ROUTES.get(action, root)(ctx)
+    except NotSignedIn:
+        ku.notify("Please sign in to Silo")
+        if action == "play":
+            xbmcplugin.setResolvedUrl(ctx.handle, False, xbmcgui.ListItem(offscreen=True))
+        elif ctx.handle >= 0:
+            xbmcplugin.endOfDirectory(ctx.handle, succeeded=False)
+        if signin.login():
+            xbmc.executebuiltin("Container.Update(plugin://plugin.video.granary/,replace)")
+    except SiloError as exc:
+        ku.error(exc.friendly)
+        if action == "play":
+            xbmcplugin.setResolvedUrl(ctx.handle, False, xbmcgui.ListItem(offscreen=True))
+        elif ctx.handle >= 0 and action not in NO_LISTING:
+            xbmcplugin.endOfDirectory(ctx.handle, succeeded=False)
+
+
+def _end_if_listing(ctx):
+    if ctx.handle >= 0:
+        xbmcplugin.endOfDirectory(ctx.handle, succeeded=False)

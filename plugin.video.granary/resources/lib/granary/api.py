@@ -1,0 +1,414 @@
+"""Silo native API client (the /api/v2 contract).
+
+Pure Python, no Kodi imports, so it can be tested outside Kodi.
+
+State (tokens, chosen profile, device id) lives in a small JSON file in the
+add-on's profile folder. The plugin and the background service both read it,
+so a token refresh in one is picked up by the other.
+"""
+
+import json
+import os
+import ssl
+import time
+import uuid
+from urllib import error as urlerror
+from urllib import parse, request
+
+API = "/api/v2"
+USER_AGENT = "Granary/1.0 (Kodi)"
+
+
+class SiloError(Exception):
+    """An API call failed. `status` is the HTTP status (0 for network errors)."""
+
+    def __init__(self, status, code="", detail=""):
+        self.status = status
+        self.code = code
+        self.detail = detail
+        super().__init__("%s %s %s" % (status, code, detail))
+
+    @property
+    def friendly(self):
+        if self.status == 0:
+            return "Cannot reach the server (%s)" % (self.detail or "network error")
+        if self.status == 401:
+            return "Signed out. Please sign in again."
+        if self.status == 403 and self.code == "profile_verification_required":
+            return "This profile needs its PIN."
+        return self.detail or self.code or ("Server error %s" % self.status)
+
+
+class NotSignedIn(SiloError):
+    def __init__(self):
+        super().__init__(401, "not_signed_in", "Not signed in")
+
+
+class State(object):
+    """Persistent client state stored as JSON."""
+
+    FIELDS = (
+        "server_url", "access_token", "refresh_token", "expires_at", "username",
+        "user_id", "profile_id", "profile_name", "profile_token", "device_id",
+        "installation_id",
+    )
+
+    def __init__(self, path):
+        self.path = path
+        self.data = {}
+        self.load()
+
+    def load(self):
+        try:
+            with open(self.path, "r") as fh:
+                self.data = json.load(fh)
+        except (IOError, OSError, ValueError):
+            self.data = {}
+        if not self.data.get("device_id"):
+            self.data["device_id"] = str(uuid.uuid4())
+            self.save()
+        return self
+
+    def save(self):
+        folder = os.path.dirname(self.path)
+        if folder and not os.path.isdir(folder):
+            os.makedirs(folder)
+        tmp = self.path + ".tmp"
+        with open(tmp, "w") as fh:
+            json.dump(self.data, fh, indent=1, sort_keys=True)
+        os.replace(tmp, self.path)
+        try:
+            os.chmod(self.path, 0o600)
+        except OSError:
+            pass
+
+    def get(self, key, default=None):
+        return self.data.get(key, default)
+
+    def update(self, **kw):
+        self.data.update(kw)
+        self.save()
+
+    def clear_session(self):
+        for k in ("access_token", "refresh_token", "expires_at", "username", "user_id",
+                  "profile_id", "profile_name", "profile_token", "installation_id"):
+            self.data.pop(k, None)
+        self.save()
+
+    @property
+    def signed_in(self):
+        return bool(self.data.get("refresh_token") and self.data.get("server_url"))
+
+    @property
+    def has_profile(self):
+        return bool(self.data.get("profile_id"))
+
+
+def normalise_server_url(url):
+    url = (url or "").strip().rstrip("/")
+    if not url:
+        return ""
+    if "://" not in url:
+        url = "http://" + url
+    if url.endswith(API):
+        url = url[: -len(API)]
+    return url
+
+
+class SiloClient(object):
+    def __init__(self, state, verify_ssl=True, timeout=30, log=None, device_name="Kodi"):
+        self.state = state
+        self.timeout = timeout
+        self.log = log or (lambda msg: None)
+        self.device_name = device_name
+        self._ctx = None
+        if not verify_ssl:
+            self._ctx = ssl.create_default_context()
+            self._ctx.check_hostname = False
+            self._ctx.verify_mode = ssl.CERT_NONE
+
+    # ---------------------------------------------------------------- basics
+    @property
+    def server(self):
+        return self.state.get("server_url", "")
+
+    def absolute(self, url):
+        """Turn a server-relative URL from a response into an absolute one."""
+        if not url:
+            return ""
+        if url.startswith("http://") or url.startswith("https://"):
+            return url
+        if url.startswith(API + "/") or url.startswith("/api/"):
+            return self.server + url
+        if url.startswith("/"):
+            # Playback plans project media URLs relative to /api/v2.
+            return self.server + API + url
+        return self.server + API + "/" + url
+
+    def auth_headers(self, profile=True):
+        h = {}
+        tok = self.state.get("access_token")
+        if tok:
+            h["Authorization"] = "Bearer " + tok
+        if profile and self.state.get("profile_id"):
+            h["X-Profile-Id"] = self.state.get("profile_id")
+            if self.state.get("profile_token"):
+                h["X-Profile-Token"] = self.state.get("profile_token")
+        return h
+
+    def _raw(self, method, path, params=None, body=None, headers=None):
+        url = self.server + (path if path.startswith("/api/") else API + path)
+        if params:
+            clean = [(k, v) for k, v in params.items() if v is not None and v != ""]
+            if clean:
+                url += ("&" if "?" in url else "?") + parse.urlencode(clean, doseq=True)
+        data = None
+        hdrs = {
+            "Accept": "application/json",
+            "User-Agent": USER_AGENT,
+            "X-Silo-Device-Id": self.state.get("device_id"),
+            "X-Silo-Device-Name": self.device_name,
+            "X-Silo-Device-Platform": "kodi",
+        }
+        if headers:
+            hdrs.update(headers)
+        if body is not None:
+            data = json.dumps(body).encode("utf-8")
+            hdrs["Content-Type"] = "application/json"
+        req = request.Request(url, data=data, method=method, headers=hdrs)
+        self.log("%s %s" % (method, url))
+        try:
+            resp = request.urlopen(req, timeout=self.timeout, context=self._ctx)
+            raw = resp.read()
+            status = resp.getcode()
+        except urlerror.HTTPError as exc:
+            raw = exc.read()
+            status = exc.code
+        except (urlerror.URLError, OSError) as exc:
+            raise SiloError(0, "network", str(getattr(exc, "reason", exc)))
+        payload = None
+        if raw:
+            try:
+                payload = json.loads(raw.decode("utf-8"))
+            except ValueError:
+                payload = None
+        if status >= 400:
+            code, detail = "", ""
+            if isinstance(payload, dict):
+                code = payload.get("type") or payload.get("code") or ""
+                if "/" in code:
+                    code = code.rsplit("/", 1)[-1]
+                detail = payload.get("detail") or payload.get("title") or payload.get("message") or ""
+                errs = payload.get("errors")
+                if isinstance(errs, list) and errs:
+                    detail += " " + "; ".join("%s: %s" % (e.get("location"), e.get("detail")) for e in errs[:4])
+            raise SiloError(status, code, detail)
+        return payload
+
+    def call(self, method, path, params=None, body=None, profile=True, auth=True):
+        if not auth:
+            return self._raw(method, path, params, body)
+        if not self.state.signed_in:
+            raise NotSignedIn()
+        if self._expiring():
+            self.refresh()
+        try:
+            return self._raw(method, path, params, body, self.auth_headers(profile))
+        except SiloError as exc:
+            if exc.status != 401:
+                raise
+            # Another process (plugin vs. service) may have refreshed already.
+            before = self.state.get("access_token")
+            self.state.load()
+            if self.state.get("access_token") == before:
+                self.refresh()
+            return self._raw(method, path, params, body, self.auth_headers(profile))
+
+    def get(self, path, **params):
+        return self.call("GET", path, params=params)
+
+    def fetch(self, url):
+        """Download a server file (e.g. a subtitle) with the account token.
+        The token is only ever sent to the configured server."""
+        if not url.startswith(self.server + "/"):
+            raise SiloError(0, "foreign_url", "Refusing to send credentials to another host")
+        hdrs = {"User-Agent": USER_AGENT}
+        hdrs.update(self.auth_headers())
+        req = request.Request(url, headers=hdrs)
+        try:
+            return request.urlopen(req, timeout=self.timeout, context=self._ctx).read()
+        except urlerror.HTTPError as exc:
+            if exc.code == 401 and self.state.get("refresh_token"):
+                self.refresh()
+                hdrs.update(self.auth_headers())
+                return request.urlopen(request.Request(url, headers=hdrs), timeout=self.timeout,
+                                       context=self._ctx).read()
+            raise SiloError(exc.code, "http", str(exc))
+        except (urlerror.URLError, OSError) as exc:
+            raise SiloError(0, "network", str(getattr(exc, "reason", exc)))
+
+    # ---------------------------------------------------------------- auth
+    def _expiring(self):
+        exp = self.state.get("expires_at") or 0
+        return bool(self.state.get("access_token")) and exp and time.time() > exp - 60
+
+    def _store_tokens(self, tokens, **extra):
+        data = dict(
+            access_token=tokens["access_token"],
+            refresh_token=tokens.get("refresh_token") or self.state.get("refresh_token"),
+            expires_at=int(time.time()) + int(tokens.get("expires_in") or 3600),
+        )
+        user = tokens.get("user")
+        if user:
+            data["username"] = user.get("username")
+            data["user_id"] = user.get("id")
+        data.update(extra)
+        self.state.update(**data)
+
+    def refresh(self):
+        rt = self.state.get("refresh_token")
+        if not rt:
+            raise NotSignedIn()
+        try:
+            tokens = self._raw("POST", "/auth/refresh", body={"refresh_token": rt})
+        except SiloError as exc:
+            if exc.status in (400, 401, 403):
+                # A concurrent refresh may have rotated the token: re-read once.
+                self.state.load()
+                if self.state.get("refresh_token") != rt:
+                    return
+                self.state.clear_session()
+                raise NotSignedIn()
+            raise
+        self._store_tokens(tokens)
+
+    def providers(self):
+        return self._raw("GET", "/auth/providers")
+
+    def login(self, username, password):
+        tokens = self._raw("POST", "/auth/login", body={"username": username, "password": password})
+        self.state.update(profile_id=None, profile_name=None, profile_token=None)
+        self._store_tokens(tokens)
+        return tokens
+
+    def device_start(self):
+        return self._raw("POST", "/auth/device/start", body={
+            "device_name": self.device_name,
+            "device_platform": "kodi",
+            "client_purpose": "device_login",
+        })
+
+    def device_poll(self, device_code):
+        """Returns the poll answer; stores tokens when approved."""
+        ans = self._raw("POST", "/auth/device/poll", body={"device_code": device_code})
+        if ans.get("status") == "approved" and ans.get("tokens"):
+            extra = {}
+            if ans.get("profile_id"):
+                extra = dict(profile_id=ans["profile_id"], profile_token=ans.get("profile_token") or None)
+            self._store_tokens(ans["tokens"], **extra)
+        return ans
+
+    def device_cancel(self, device_code):
+        try:
+            self._raw("POST", "/auth/device/cancel", body={"device_code": device_code})
+        except SiloError:
+            pass
+
+    def logout(self):
+        try:
+            if self.state.get("access_token"):
+                self._raw("POST", "/auth/logout", headers=self.auth_headers(False))
+        except SiloError:
+            pass
+        self.state.clear_session()
+
+    # ---------------------------------------------------------------- profiles
+    def profiles(self):
+        return (self.call("GET", "/profiles", profile=False) or {}).get("items", [])
+
+    def verify_pin(self, profile_id, pin):
+        return self.call("POST", "/profiles/%s/verify-pin" % q(profile_id), body={"pin": pin}, profile=False)
+
+    def select_profile(self, profile, profile_token=None):
+        self.state.update(profile_id=profile["id"], profile_name=profile.get("name"),
+                          profile_token=profile_token)
+
+    # ---------------------------------------------------------------- browsing
+    def home_sections(self, item_limit=1, image_size="medium"):
+        return (self.get("/home/sections", item_limit=item_limit, image_size=image_size) or {}).get("sections", [])
+
+    def home_section_items(self, section_id, item_limit=100, image_size="medium"):
+        return self.get("/home/sections/%s/items" % q(section_id), item_limit=item_limit, image_size=image_size) or {}
+
+    def libraries(self):
+        return (self.get("/user/libraries") or {}).get("items", [])
+
+    def catalog(self, **params):
+        params.setdefault("image_size", "medium")
+        return self.get("/catalog", **params) or {}
+
+    def item(self, content_id, image_size="large"):
+        return self.get("/catalog/items/%s" % q(content_id), image_size=image_size)
+
+    def seasons(self, series_id, image_size="medium"):
+        return (self.get("/catalog/series/%s/seasons" % q(series_id), image_size=image_size) or {}).get("items", [])
+
+    def episodes(self, series_id, season, image_size="medium"):
+        return (self.get("/catalog/series/%s/seasons/%s/episodes" % (q(series_id), int(season)),
+                         image_size=image_size) or {}).get("items", [])
+
+    def favorites(self, cursor=None, limit=50, image_size="medium"):
+        return self.get("/favorites", cursor=cursor, limit=limit, image_size=image_size) or {}
+
+    def watchlist(self, cursor=None, limit=50, image_size="medium"):
+        return self.get("/watchlist", cursor=cursor, limit=limit, image_size=image_size) or {}
+
+    def progress(self, status="in_progress", cursor=None, limit=50):
+        return self.get("/progress", status=status, cursor=cursor, limit=limit) or {}
+
+    # ---------------------------------------------------------------- user state
+    def set_favorite(self, content_id, on):
+        self.call("PUT" if on else "DELETE", "/favorites/%s" % q(content_id))
+
+    def set_watchlist(self, content_id, on):
+        self.call("PUT" if on else "DELETE", "/watchlist/%s" % q(content_id))
+
+    def set_watched(self, content_id, on):
+        self.call("POST" if on else "DELETE", "/watched/%s" % q(content_id))
+
+    def clear_resume(self, media_item_id):
+        self.call("DELETE", "/progress/%s/position" % q(media_item_id))
+
+    # ---------------------------------------------------------------- playback
+    def installation_id(self):
+        iid = self.state.get("installation_id")
+        if iid:
+            return iid
+        caps = self.get("/playback/capabilities") or {}
+        iid = caps.get("installation_id") or ""
+        if iid:
+            self.state.update(installation_id=iid)
+        return iid
+
+    def playback_start(self, body):
+        body = dict(body)
+        body["installation_id"] = self.installation_id()
+        return self.call("POST", "/playback/start", body=body)
+
+    def playback_progress(self, session_id, sequence, position, paused):
+        return self.call("POST", "/playback/%s/progress" % q(session_id), body={
+            "installation_id": self.installation_id(),
+            "sequence": int(sequence),
+            "position": float(max(position, 0)),
+            "is_paused": bool(paused),
+        })
+
+    def playback_stop(self, session_id, stop_id, sequence=None, position=None, paused=False):
+        body = {"installation_id": self.installation_id(), "stop_id": stop_id}
+        if sequence is not None and position is not None:
+            body.update(sequence=int(sequence), position=float(max(position, 0)), is_paused=bool(paused))
+        return self.call("DELETE", "/playback/%s" % q(session_id), body=body)
+
+
+def q(value):
+    return parse.quote(str(value), safe="")

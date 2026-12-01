@@ -1,0 +1,191 @@
+"""Background service: reports playback progress and stop to Silo so resume
+points, watched status and Continue Watching stay in sync."""
+
+import threading
+import time
+import uuid
+
+import xbmc
+
+from granary import kodiutils as ku
+from granary.api import SiloError
+
+REPORT_EVERY = 10.0  # seconds
+
+
+def _base(url):
+    return (url or "").split("|", 1)[0].split("?", 1)[0]
+
+
+class Session(object):
+    def __init__(self, pending):
+        self.id = pending["session_id"]
+        self.content_id = pending.get("content_id")
+        self.offset = float(pending.get("timeline_offset") or 0)
+        self.duration = float(pending.get("duration") or 0)
+        self.audio_index = pending.get("audio_index")
+        self.subtitle = pending.get("subtitle")
+        self.added_subtitles = int(pending.get("added_subtitles") or 0)
+        self.sequence = 0
+        self.position = 0.0
+        self.paused = False
+        self.last_report = 0.0
+        self.stopped = False
+
+    def next_seq(self):
+        self.sequence += 1
+        return self.sequence
+
+
+class GranaryPlayer(xbmc.Player):
+    def __init__(self):
+        super(GranaryPlayer, self).__init__()
+        self.lock = threading.Lock()
+        self.session = None
+        self.client = None
+
+    # -------------------------------------------------------------- helpers
+    def _client(self):
+        if self.client is None:
+            self.client = ku.client()
+        else:
+            self.client.state.load()
+        return self.client
+
+    def _now(self):
+        try:
+            return self.getTime()
+        except RuntimeError:
+            return None
+
+    def sample(self):
+        s = self.session
+        if not s:
+            return
+        t = self._now()
+        if t is not None:
+            s.position = t + s.offset
+
+    def report(self, force=False):
+        with self.lock:
+            s = self.session
+            if not s or s.stopped:
+                return
+            if not force and time.time() - s.last_report < REPORT_EVERY:
+                return
+            self.sample()
+            s.last_report = time.time()
+            seq, pos, paused = s.next_seq(), s.position, s.paused
+        try:
+            self._client().playback_progress(s.id, seq, pos, paused)
+        except SiloError as exc:
+            ku.debug("progress failed: %s" % exc)
+            if exc.status == 410:
+                # Ended by an administrator or paused too long: leave playback.
+                ku.notify("Playback was ended by the server")
+                self.session = None
+                self.stop()
+            elif exc.status == 404:
+                self.session = None
+
+    def finish(self, ended=False):
+        with self.lock:
+            s = self.session
+            self.session = None
+            if not s or s.stopped:
+                return
+            s.stopped = True
+            if ended and s.duration:
+                s.position = s.duration
+            seq, pos = s.next_seq(), s.position
+        try:
+            self._client().playback_stop(s.id, str(uuid.uuid4()), seq, pos, False)
+            ku.debug("stopped session %s at %.1f" % (s.id, pos))
+        except SiloError as exc:
+            ku.log("stop failed: %s" % exc)
+        # Let the server settle, then refresh our list so ticks/resume update.
+        xbmc.sleep(500)
+        if xbmc.getInfoLabel("Container.FolderPath").startswith("plugin://plugin.video.granary/"):
+            xbmc.executebuiltin("Container.Refresh")
+
+    def apply_tracks(self, s):
+        """Apply the audio/subtitle choice made in "Play edition / version..."."""
+        try:
+            if s.audio_index is not None:
+                if s.audio_index < len(self.getAvailableAudioStreams()):
+                    self.setAudioStream(int(s.audio_index))
+            sub = s.subtitle
+            if not sub:
+                return
+            if sub["mode"] == "off":
+                self.showSubtitles(False)
+                return
+            total = len(self.getAvailableSubtitleStreams())
+            if sub["mode"] == "embedded":
+                idx = int(sub["ord"])
+            else:
+                # Kodi appends the files we added after the file's own streams.
+                idx = total - s.added_subtitles + int(sub["ord"])
+            if 0 <= idx < total:
+                self.setSubtitleStream(idx)
+                self.showSubtitles(True)
+        except (RuntimeError, ValueError, KeyError) as exc:
+            ku.log("could not apply track choice: %s" % exc)
+
+    # -------------------------------------------------------------- callbacks
+    def onAVStarted(self):
+        pending = ku.peek_pending()
+        if not pending:
+            return
+        try:
+            playing = self.getPlayingFile()
+        except RuntimeError:
+            return
+        if _base(playing) != _base(pending.get("url")):
+            return
+        ku.take_pending()
+        if self.session:
+            self.finish()
+        self.session = Session(pending)
+        ku.debug("tracking session %s" % self.session.id)
+        self.apply_tracks(self.session)
+        self.report(force=True)
+
+    def onPlayBackPaused(self):
+        if self.session:
+            self.session.paused = True
+            self.report(force=True)
+
+    def onPlayBackResumed(self):
+        if self.session:
+            self.session.paused = False
+            self.report(force=True)
+
+    def onPlayBackSeek(self, time_ms, offset_ms):
+        if self.session:
+            self.report(force=True)
+
+    def onPlayBackStopped(self):
+        self.finish()
+
+    def onPlayBackEnded(self):
+        self.finish(ended=True)
+
+    def onPlayBackError(self):
+        self.finish()
+
+
+def run():
+    ku.log("service started (v%s)" % ku.version())
+    monitor = xbmc.Monitor()
+    player = GranaryPlayer()
+    while not monitor.abortRequested():
+        if player.session:
+            if player.isPlaying():
+                with player.lock:
+                    player.sample()
+                player.report()
+        if monitor.waitForAbort(1):
+            break
+    player.finish()
+    ku.log("service stopped")
