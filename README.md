@@ -14,9 +14,11 @@ It talks to Silo's own `/api/v2` API, the same one the official Android, Apple a
 
 Install from the Granary repository, and Kodi keeps Granary up to date by itself:
 
+(Prefer a plain zip? Every version is attached to the [Releases](https://github.com/andrewf13/granary/releases) page. Zip installs don't update automatically, though.)
+
 1. **Settings → System → Add-ons**: turn on **Unknown sources** (and confirm the warning).
-2. **Settings → File manager → Add source**: select *<None>*, type `https://andrewf13.github.io/granary/`, name it `granary`, OK.
-3. **Settings → Add-ons → Install from zip file → granary → `repository.granary-1.0.0.zip`**.
+2. **Settings → File manager → Add source**: select *&lt;None&gt;*, type `https://andrewf13.github.io/granary/`, name it `granary`, OK.
+3. **Settings → Add-ons → Install from zip file → granary → `repository.granary-1.0.0.zip`**. This small add-on only tells Kodi where Granary's updates are, so it has its own version number (1.0.0); it installs the latest Granary in the next step.
 4. **Install from repository → Granary repository → Video add-ons → Granary for Silo → Install**.
 5. Open it from **Add-ons → Video add-ons → Granary for Silo**.
 

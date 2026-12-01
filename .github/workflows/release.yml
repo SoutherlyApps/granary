@@ -1,0 +1,61 @@
+# Publishes a GitHub release (with installable zips) whenever Granary's
+# version in plugin.video.granary/addon.xml changes on main.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths: ["plugin.video.granary/addon.xml", "repository.granary/addon.xml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Read versions
+        id: v
+        run: |
+          echo "plugin=$(grep -oP '<addon[^>]+version="\K[^"]+' plugin.video.granary/addon.xml)" >> "$GITHUB_OUTPUT"
+          echo "repo=$(grep -oP '<addon[^>]+version="\K[^"]+' repository.granary/addon.xml)" >> "$GITHUB_OUTPUT"
+      - name: Skip if this version is already released
+        id: exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "v${{ steps.v.outputs.plugin }}" >/dev/null 2>&1; then echo "yes=true" >> "$GITHUB_OUTPUT"; else echo "yes=false" >> "$GITHUB_OUTPUT"; fi
+      - name: Build zips
+        if: steps.exists.outputs.yes == 'false'
+        run: python3 tools/build_repo.py
+      - name: Release notes
+        if: steps.exists.outputs.yes == 'false'
+        run: |
+          python3 - <<'PY'
+          import re
+          xml = open("plugin.video.granary/addon.xml", encoding="utf-8").read()
+          news = re.search(r"<news>(.*?)</news>", xml, re.S)
+          latest = re.split(r"\s(?=\d+\.\d+\.\d+ - )", news.group(1).strip())[0] if news else ""
+          open("notes.md", "w").write(f"""{latest}
+
+          **Install with automatic updates:** add `https://andrewf13.github.io/granary/` as a source in Kodi and follow the steps on that page.
+
+          **Or install this version directly:** `plugin.video.granary-${{ steps.v.outputs.plugin }}.zip` via *Settings → Add-ons → Install from zip file* (no automatic updates).
+          `repository.granary-${{ steps.v.outputs.repo }}.zip` is the repository add-on for automatic updates.
+          """.replace("\n          ", "\n"))
+          PY
+      - name: Publish release
+        if: steps.exists.outputs.yes == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v${{ steps.v.outputs.plugin }}" \
+            --title "Granary ${{ steps.v.outputs.plugin }}" \
+            --notes-file notes.md \
+            "docs/repo/plugin.video.granary/plugin.video.granary-${{ steps.v.outputs.plugin }}.zip" \
+            "docs/repository.granary-${{ steps.v.outputs.repo }}.zip"

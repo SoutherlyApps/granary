@@ -97,7 +97,8 @@ def main():
 <ol>
 <li>Kodi: <b>Settings &rarr; System &rarr; Add-ons</b>: turn on <b>Unknown sources</b>.</li>
 <li><b>Settings &rarr; File manager &rarr; Add source</b>, enter <code>%(base)s/</code>, name it <code>granary</code>.</li>
-<li><b>Settings &rarr; Add-ons &rarr; Install from zip file &rarr; granary</b> &rarr; <code>%(repo_zip)s</code>.</li>
+<li><b>Settings &rarr; Add-ons &rarr; Install from zip file &rarr; granary</b> &rarr; <code>%(repo_zip)s</code>
+(the repository add-on has its own version number; it installs the latest Granary next).</li>
 <li><b>Install from repository &rarr; Granary repository &rarr; Video add-ons &rarr; Granary for Silo &rarr; Install</b>.</li>
 </ol>
 <p>Kodi then keeps Granary up to date by itself.</p>
