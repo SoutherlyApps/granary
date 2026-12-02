@@ -327,6 +327,8 @@ def build_start_request(file_id, profile_id, prefs, start_position=None, audio_i
 
 # --------------------------------------------------------------------------- plan
 TERMINAL_MESSAGES = {
+    "stream_limit_reached": "Your Silo account is already playing as many videos as it's allowed to. Stop playback "
+                            "on your other devices (or wait a minute), then try again.",
     "source_metadata_incomplete": "The server has not finished reading this file yet. Try again shortly.",
     "source_unreadable": "The server cannot read this file (it may be damaged).",
     "bitrate_policy_unavailable": "This version is above the server's bitrate limit and cannot be converted.",

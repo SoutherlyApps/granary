@@ -2,6 +2,7 @@
 Silo playback session and hand the stream to Kodi."""
 
 import os
+import uuid
 
 import xbmc
 import xbmcgui
@@ -132,8 +133,13 @@ def choose_tracks(version, detail, ask_audio=True, ask_subs=True):
         else:
             chosen = subs[sel - 1]
             if chosen.get("external"):
-                s_choice = {"kind": "external", "title": chosen.get("title") or "",
-                            "language": chosen.get("language") or ""}
+                # Silo lists external files in the same (catalog) order here and
+                # in the playback plan, so their position identifies them. Titles
+                # can't: Silo hides a title that is only a file name from
+                # non-admin profiles (issue #3).
+                externals = [t for t in subs if t.get("external")]
+                s_choice = {"kind": "external", "ord": externals.index(chosen),
+                            "title": chosen.get("title") or "", "language": chosen.get("language") or ""}
             else:
                 embedded = [t for t in subs if not t.get("external")]
                 s_choice = {"kind": "embedded", "ord": embedded.index(chosen),
@@ -162,10 +168,14 @@ def plan_subtitle_choice(plan, version):
 
 
 def subtitle_target(choice, plan):
-    """Where the chosen subtitle ends up in Kodi's stream list.
+    """Which of the subtitle files Granary adds (or which embedded stream)
+    the choice means. Returns {"mode": "off"|"embedded"|"added", "ord": n}.
 
-    Kodi lists the file's embedded streams first, then the files we add with
-    setSubtitles() in that order. Returns {"mode": "off"|"embedded"|"added", "ord": n}.
+    The plan's inventory numbers subtitles in one space: external files
+    first, in catalog order (combined_index 0..E-1), then the file's embedded
+    streams in container order, then downloaded ones. The version's track
+    list uses the same orders, so positions identify a track; titles and
+    labels don't (Silo hides file-name titles from non-admin profiles).
     """
     if not choice:
         return None
@@ -177,16 +187,19 @@ def subtitle_target(choice, plan):
     direct = plan["protocol"] == "http_progressive"
     if choice["kind"] == "embedded" and direct:
         return {"mode": "embedded", "ord": choice["ord"]}
-    # External file, or an embedded track a converted stream carries as a sidecar.
+    # An external file, or (converted stream) an embedded track sent as a file.
     want_source = "external" if choice["kind"] == "external" else "embedded"
+    same_source = sorted([(s.get("combined_index"), i) for i, s in enumerate(added)
+                          if s.get("source") == want_source and s.get("combined_index") is not None])
+    ord_ = choice.get("ord")
+    if ord_ is not None and 0 <= ord_ < len(same_source):
+        return {"mode": "added", "ord": same_source[ord_][1]}
+    # Last resort: the first file of that source in the chosen language.
+    want_lang = pb.lang_key(choice.get("language"))
     for i, s in enumerate(added):
-        if s["source"] == want_source and (s["label"] == choice.get("title") or not choice.get("title")):
-            return {"mode": "added", "ord": i}
-    for i, s in enumerate(added):
-        if s["source"] == want_source and s["language"][:2] == (choice.get("language") or "")[:2]:
+        if s.get("source") == want_source and want_lang and pb.lang_key(s.get("language")) == want_lang:
             return {"mode": "added", "ord": i}
     return None
-
 
 def download_subtitles(client, subs):
     """Silo's subtitle URLs need the account token, which Kodi does not send,
@@ -242,8 +255,24 @@ def resume_position(detail, start_param, kodi_resume=None):
     return pos if choice == 0 else 0.0
 
 
+def stop_orphan(client):
+    """Close a Silo session Granary started but Kodi never played (Kodi
+    failed to open it, or it was cancelled). Ordinary Silo accounts have a
+    limit on simultaneous streams, and a forgotten session counts against
+    it until the server times it out."""
+    pending = ku.take_pending()
+    if not pending or not pending.get("session_id"):
+        return
+    try:
+        client.playback_stop(pending["session_id"], str(uuid.uuid4()))
+        ku.log("closed unused session %s" % pending["session_id"])
+    except SiloError as exc:
+        ku.log("could not close unused session: %s" % exc)
+
+
 def play(handle, content_id, ask=False, start=None, kodi_resume=None):
     client = ku.client()
+    stop_orphan(client)
     try:
         detail = client.item(content_id, image_size=ku.image_size())
     except SiloError as exc:

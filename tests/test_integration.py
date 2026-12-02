@@ -69,6 +69,12 @@ def params_of(url):
     return dict(parse_qsl(url.split("?", 1)[1]))
 
 
+def discard_pending():
+    """A test's prepared-but-not-played session: close it like Granary does."""
+    from granary import player
+    player.stop_orphan(ku.client())
+
+
 def answer(*values):
     xbmcgui.RESPONSES[:] = list(values)
     del xbmcgui.SHOWN[:]
@@ -250,7 +256,7 @@ class GranaryEndToEnd(unittest.TestCase):
         self.assertGreater(float(li.getProperty("StartOffset") or 0), 20)
         r = request.urlopen(request.Request(li.path, headers={"Range": "bytes=0-15"}))
         self.assertTrue(r.headers["Content-Range"].endswith("/%d" % self.files["std_1080"]["file_size"]))
-        ku.take_pending()
+        discard_pending()
 
     def test_13_directors_cut(self):
         answer(1, 1)  # Director's Cut; then "Play from beginning"
@@ -260,7 +266,7 @@ class GranaryEndToEnd(unittest.TestCase):
         self.assertIn("Director's Cut", li.tag.data.get("title", ""))
         r = request.urlopen(request.Request(li.path, headers={"Range": "bytes=0-15"}))
         self.assertTrue(r.headers["Content-Range"].endswith("/%d" % self.files["dc"]["file_size"]))
-        ku.take_pending()
+        discard_pending()
 
     def test_14_auto_mode_no_dialogs(self):
         xbmcaddon.SETTINGS.update(edition_mode="1", version_mode="1", max_resolution="1", resume_mode="2")
@@ -275,7 +281,7 @@ class GranaryEndToEnd(unittest.TestCase):
             self.assertTrue(r.headers["Content-Range"].endswith("/%d" % self.files["dc"]["file_size"]))
         finally:
             xbmcaddon.SETTINGS.update(edition_mode="0", version_mode="0", max_resolution="0", resume_mode="0")
-            ku.take_pending()
+            discard_pending()
 
     def test_15_cancel_edition_dialog(self):
         answer(-1)
@@ -347,7 +353,21 @@ class GranaryEndToEnd(unittest.TestCase):
         self.assertEqual(li.getProperty("StartOffset"), "")
         self.assertEqual(li.tag.data["resumepoint"], (0.0, 0.0))
         self.assertEqual(ku.peek_pending()["expected_start"], 0.0)
-        ku.take_pending()
+        discard_pending()
+
+    def test_18_unplayed_session_closed_before_next_play(self):
+        """Kodi never started the stream (failed/cancelled): the next play
+        closes that Silo session first, so accounts with a stream limit
+        aren't blocked by it."""
+        answer()
+        run("play", _argv3="resume:false", id="movie-tmdb-900002")
+        first = ku.peek_pending()["session_id"]
+        answer()
+        run("play", _argv3="resume:false", id="movie-tmdb-900002")
+        second = ku.peek_pending()["session_id"]
+        self.assertNotEqual(first, second)
+        self.assertTrue(any("closed unused session %s" % first in m for _, m in xbmc.LOGS))
+        discard_pending()
 
     # ------------------------------------------------------------ phase 3
     def test_20_favorites_add_list_remove(self):
@@ -402,7 +422,7 @@ class GranaryEndToEnd(unittest.TestCase):
         run("play", id="movie-tmdb-900001", ask="1")
         ok, li = xbmcplugin.RESOLVED[-1]
         self.assertTrue(ok)
-        ku.take_pending()
+        discard_pending()
 
     def test_35_track_choice_on_direct_play(self):
         # One edition, one file -> straight to Audio (1 = French) and
@@ -446,7 +466,7 @@ class GranaryEndToEnd(unittest.TestCase):
             run("play", id="movie-tmdb-900002")  # a single 720p file plays directly
             ok, li = xbmcplugin.RESOLVED[-1]
             self.assertIn("/api/v2/stream/", li.path)
-            ku.take_pending()
+            discard_pending()
             answer(0)  # Sample Film, Standard: no file is <=720p, so the server converts the 4K one
             xbmcaddon.SETTINGS.update(edition_mode="0")
             run("play", id="movie-tmdb-900001")
@@ -474,14 +494,14 @@ class GranaryEndToEnd(unittest.TestCase):
             ok, li = xbmcplugin.RESOLVED[-1]
             self.assertTrue(ok)
             self.assertIn("/api/v2/stream/", li.path)
-            ku.take_pending()
+            discard_pending()
             answer(1, 0)                                  # French audio, subtitles off
             run("play", id="movie-tmdb-900004", ask="1")
             ok, li = xbmcplugin.RESOLVED[-1]
             self.assertTrue(ok)
             self.assertIn("/api/v2/stream/", li.path)
             self.assertEqual(ku.peek_pending()["audio_index"], 1)
-            ku.take_pending()
+            discard_pending()
         finally:
             xbmcaddon.SETTINGS.update(allow_transcode="true", resume_mode="0")
 
@@ -495,11 +515,11 @@ class GranaryEndToEnd(unittest.TestCase):
             pending = ku.peek_pending()
             self.assertEqual(pending["audio_index"], 1)
             self.assertEqual(pending["subtitle"], {"mode": "embedded", "ord": 0})
-            ku.take_pending()
+            discard_pending()
             answer()                                       # single track, no subtitles: no questions
             run("play", id="movie-tmdb-900002")
             self.assertFalse([s for s in xbmcgui.SHOWN if s[0] == "select"])
-            ku.take_pending()
+            discard_pending()
         finally:
             xbmcaddon.SETTINGS.update(audio_mode="0", subtitle_mode="0", resume_mode="0")
 
@@ -572,7 +592,10 @@ class GranaryEndToEnd(unittest.TestCase):
     def test_34_pin_profile(self):
         try:
             prof = admin_call("POST", "/profiles", {"name": "Locked", "pin": "4321"}, token=self.token)
-        except Exception:  # noqa: BLE001  (already exists from an earlier run)
+        except Exception as exc:  # noqa: BLE001
+            if getattr(exc, "code", None) == 403:
+                self.skipTest("this account may not create profiles (not an admin)")
+            # already exists from an earlier run
             prof = [p for p in admin_call("GET", "/profiles", token=self.token)["items"] if p["name"] == "Locked"][0]
         try:
             client = ku.client()

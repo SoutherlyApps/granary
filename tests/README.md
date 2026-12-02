@@ -41,4 +41,6 @@ They cover:
 - server conversion to HLS;
 - token refresh and sign-out.
 
+Run the end-to-end tests twice: as the admin above, and as the non-admin account the script also creates (`SILO_USER=friend SILO_PASS='Friend-Test-2026!'`). Silo treats ordinary accounts differently: it hides some details (such as external subtitle titles that are just file names) and limits how many streams they can play at once. Issue #3 only showed up for a non-admin account. The PIN-profile test skips itself for non-admins, who may not create profiles.
+
 Don't point the tests at your real server. They add and remove Favorites/Watchlist entries, change watched state, and create and delete a profile.

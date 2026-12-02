@@ -166,6 +166,60 @@ class SubtitlePick(unittest.TestCase):
         self.assertIsNone(self.player.pick_subtitle({"mode": "added", "ord": 12}, self.KODI))
 
 
+class SubtitleChoiceWithoutTitles(unittest.TestCase):
+    """Issue #3, second report: Silo hides file-name titles from non-admin
+    profiles, so every external track had an empty title and the choice
+    fell back to the first external file (Arabic)."""
+
+    LANGS = ["ar", "da", "de", "en", "es", "fr", "ja", "nl"]
+
+    def version(self):
+        own = [{"index": 6, "language": "de", "title": "", "codec": "hdmv_pgs_subtitle", "external": False},
+               {"index": 7, "language": "de", "title": "", "codec": "dvd_subtitle", "external": False}]
+        ext = [{"index": 10 + i, "language": lang, "title": None, "codec": "srt", "external": True}
+               for i, lang in enumerate(self.LANGS)]
+        return {"subtitle_tracks": own + ext, "audio_tracks": [{"language": "en"}]}
+
+    def plan(self):
+        from granary import playback as pb
+        inv = [{"source": "external", "delivery": "sidecar", "combined_index": i, "language": lang,
+                "label": lang, "url": "/api/v2/stream/s/subtitles/%d.vtt?file_id=1" % i,
+                "track_id": "file:1:subtitle:%d" % i} for i, lang in enumerate(self.LANGS)]
+        inv += [{"source": "embedded", "delivery": "sidecar", "combined_index": 8 + k, "language": "de",
+                 "url": "/api/v2/stream/s/subtitles/%d.vtt" % (8 + k)} for k in range(2)]
+        dec = {"outcome": "playable", "session_id": "s", "playback_plan": {
+            "delivery": "original_http", "stream": {"url": "/api/v2/stream/s?st=x", "protocol": "http_progressive"},
+            "timeline": {}, "subtitle": {"mode": "off", "inventory": inv}}}
+        return pb.resolve_plan(dec, lambda u: "http://srv" + u)
+
+    def choose(self, row):
+        from granary import player
+        xbmcgui.RESPONSES[:] = [row]
+        audio, sub, cancelled = player.choose_tracks(self.version(), {}, ask_audio=False, ask_subs=True)
+        self.assertFalse(cancelled)
+        return sub
+
+    def test_english_external_without_titles(self):
+        from granary import player
+        sub = self.choose(1 + 2 + 3)   # Off, 2 embedded, then the 4th external (English)
+        self.assertEqual(sub["kind"], "external")
+        plan = self.plan()
+        target = player.subtitle_target(sub, plan)
+        self.assertEqual(target["mode"], "added")
+        self.assertEqual(plan["subtitles"][target["ord"]]["language"], "en")
+
+    def test_every_external_maps_to_itself(self):
+        from granary import player
+        plan = self.plan()
+        for k, lang in enumerate(self.LANGS):
+            target = player.subtitle_target(self.choose(1 + 2 + k), plan)
+            self.assertEqual(plan["subtitles"][target["ord"]]["language"], lang)
+
+    def test_embedded_still_by_position(self):
+        from granary import player
+        self.assertEqual(player.subtitle_target(self.choose(2), self.plan()), {"mode": "embedded", "ord": 1})
+
+
 class DebugStaysOff(unittest.TestCase):
     """Kodi only saves settings on a clean exit; on Android it is often killed,
     so a "turn off debug logging" could come back on the next start."""
