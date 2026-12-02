@@ -441,9 +441,13 @@ class GranaryEndToEnd(unittest.TestCase):
         self.assertTrue(ok)
         self.assertIn("/api/v2/stream/", li.path)          # still direct play
         self.assertEqual(len(li.subs), 1)                   # only the external file is added
-        self.assertTrue(li.subs[0].endswith(".en.vtt"), li.subs[0])
+        # subrip_sidecar_v1: the original .srt, not WebVTT, so Kodi's
+        # subtitle position adjustment applies to it.
+        self.assertTrue(li.subs[0].endswith(".en.srt"), li.subs[0])
         with open(li.subs[0]) as fh:
-            self.assertIn("Hello from an external subtitle", fh.read())
+            text = fh.read()
+        self.assertIn("Hello from an external subtitle", text)
+        self.assertNotIn("WEBVTT", text)
         pending = ku.peek_pending()
         self.assertEqual(pending["audio_index"], 1)
         self.assertEqual(pending["subtitle"], {"mode": "added", "ord": 0})

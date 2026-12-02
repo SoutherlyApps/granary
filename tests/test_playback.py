@@ -83,6 +83,8 @@ class StartRequest(unittest.TestCase):
         self.assertIn("hls", b["client_playback_context"]["deliveries"])
         self.assertEqual(b["start_position"], 12.5)
         self.assertNotIn("audio_track_index", b)
+        # External .srt files arrive as is, so Kodi can move them (position adjustment).
+        self.assertIn("subrip_sidecar_v1", b["client_features"])
         no_hls = pb.build_start_request("42", "p", {"allow_transcode": False})
         self.assertNotIn("hls", no_hls["client_playback_context"]["deliveries"])
 
