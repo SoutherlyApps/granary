@@ -347,7 +347,7 @@ def play(handle, content_id, ask=False, start=None, kodi_resume=None):
     # already carries only that track.
     audio_target = plan["audio_index"] if direct else None
 
-    built = items.build(detail, client)
+    built = items.build(detail, client, cc=False)
     li = built[1] if built else xbmcgui.ListItem(detail.get("title") or "", offscreen=True)
     li.setPath(plan["url"])
     li.setContentLookup(False)

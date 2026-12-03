@@ -81,6 +81,8 @@ By default Silo picks the audio track and subtitles from your Silo profile's set
 
 *Play edition / version...* in the context menu always asks both. You can still switch tracks during playback in Kodi's player as usual.
 
+Films and episodes that have subtitles (embedded or as separate files) show **CC** after their title in lists. Turn this off under **Settings → Interface → Mark titles that have subtitles (CC)**.
+
 ## Sorting
 
 The **Watchlist**, **Favorites** and the Movie/TV lists start with a **Sort:** entry. Choose from:
@@ -113,7 +115,7 @@ The Watchlist and Favorites order is remembered. It's also under **Settings → 
 | Playback → Device (advanced) | Allow server conversion | on |
 | | Device plays HDR10/HLG, Dolby Vision, AV1 | on, on, off |
 | Interface | Watchlist order, Favorites order | date added, newest first |
-| | Items per page (25/50/100), artwork size, debug logging | 50, large, off |
+| | Items per page (25/50/100), artwork size, CC mark, debug logging | 50, large, on, off |
 
 ## Widgets for skins
 

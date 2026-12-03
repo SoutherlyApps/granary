@@ -22,11 +22,29 @@ def run_plugin(**params):
     return "RunPlugin(%s)" % url(**params)
 
 
+# Kodi's stock icons → Granary's own (resources/media/menu, drawn by tools/make_art.py).
+# Also what Kodi shows when a Granary menu is added to Kodi's Favourites.
+MENU_ICONS = {
+    "DefaultAddonVideo.png": "home", "DefaultInProgressShows.png": "continue",
+    "DefaultMovies.png": "movies", "DefaultTVShows.png": "tv", "DefaultFavourites.png": "favorites",
+    "DefaultPlaylist.png": "watchlist", "DefaultVideoPlaylists.png": "libraries",
+    "DefaultAddonsSearch.png": "search", "DefaultUser.png": "profile", "DefaultAddonProgram.png": "settings",
+    "DefaultIconWarning.png": "report", "DefaultRecentlyAddedMovies.png": "recent",
+    "DefaultRecentlyAddedEpisodes.png": "recent", "DefaultGenre.png": "genres", "DefaultIconInfo.png": "sort",
+}
+
+
+def menu_icon(icon):
+    from granary import kodiutils as ku
+    name = icon if icon in MENU_ICONS.values() or icon in ("signin", "unwatched", "nextup") else MENU_ICONS.get(icon or "")
+    return ku.media_path("menu/%s.png" % name) if name else (icon or "DefaultFolder.png")
+
+
 def folder_item(label, action, icon=None, plot=None, **params):
     from granary import kodiutils as ku
     li = xbmcgui.ListItem(label, offscreen=True)
-    art = {"icon": icon or "DefaultFolder.png", "thumb": icon or "DefaultFolder.png",
-           "fanart": ku.media_path("fanart.jpg")}
+    icon = menu_icon(icon)
+    art = {"icon": icon, "thumb": icon, "fanart": ku.media_path("fanart.jpg")}
     li.setArt(art)
     if plot:
         li.getVideoInfoTag().setPlot(plot)
@@ -105,16 +123,34 @@ def context_menu(item):
     return menu
 
 
-def build(item, client, show_series=False, extra_plot=None):
-    """Returns (url, ListItem, is_folder) or None for unsupported types."""
+def has_subtitles(item):
+    """Silo's list data sets overlay_summary.multi_sub when the title's file
+    has any subtitle track, embedded or external (despite the name)."""
+    return bool((item.get("overlay_summary") or {}).get("multi_sub"))
+
+
+CC_MARK = "  [COLOR FFB8B0A0][LIGHT]CC[/LIGHT][/COLOR]"
+
+
+def build(item, client, show_series=False, extra_plot=None, cc=True):
+    """Returns (url, ListItem, is_folder) or None for unsupported types.
+    cc=False leaves the CC mark off the label (the item being played)."""
+    from granary import kodiutils as ku
     t = item.get("type") or ""
     if t not in SUPPORTED:
         return None
     cid = item.get("content_id")
-    li = xbmcgui.ListItem(label_for(item, show_series), offscreen=True)
+    label = label_for(item, show_series)
+    title = item.get("title") or ""
+    # Kodi's list views show the title (not our label) for films and
+    # episodes, so the mark goes on both.
+    if cc and t in PLAYABLE and has_subtitles(item) and ku.setting_bool("show_cc"):
+        label += CC_MARK
+        title += CC_MARK
+    li = xbmcgui.ListItem(label, offscreen=True)
     tag = li.getVideoInfoTag()
     tag.setMediaType(MEDIA_TYPE.get(t, "video"))
-    tag.setTitle(item.get("title") or "")
+    tag.setTitle(title)
     plot = item.get("overview") or ""
     if extra_plot:
         plot = (extra_plot + "\n\n" + plot).strip()

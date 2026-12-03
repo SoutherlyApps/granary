@@ -1,6 +1,8 @@
-"""Draw the add-on icon (512x512) and fanart (1920x1080): a granary barn and
-silo on a dusk gradient. Run: python3 tools/make_art.py"""
+"""Draw the add-on icon (512x512), fanart (1920x1080) and the menu icons
+(256x256, resources/media/menu/): a granary barn and silo on a dusk gradient,
+and white symbols on the same gradient. Run: python3 tools/make_art.py"""
 
+import math
 import os
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -71,8 +73,158 @@ def fanart():
     img.save(os.path.join(OUT, "fanart.jpg"), quality=88)
 
 
+# ---------------------------------------------------------------- menu icons
+# Drawn on a 1024 canvas and scaled down to 256 for smooth edges.
+W = (250, 244, 232)          # symbol colour
+SUN = (250, 214, 140)        # accent
+
+
+def _heart(d):
+    d.ellipse([232, 300, 532, 600], fill=W)
+    d.ellipse([492, 300, 792, 600], fill=W)
+    d.polygon([(250, 520), (774, 520), (512, 820)], fill=W)
+
+
+def _bookmark(d):
+    d.polygon([(330, 210), (694, 210), (694, 830), (512, 680), (330, 830)], fill=W)
+    d.ellipse([462, 330, 562, 430], fill=SUN)
+
+
+def _house(d):
+    d.polygon([(512, 200), (840, 480), (184, 480)], fill=W)
+    d.rectangle([270, 470, 754, 820], fill=W)
+    d.rectangle([450, 600, 574, 820], fill=TOP)
+
+
+def _play(d, x=0):
+    d.polygon([(380 + x, 250), (380 + x, 640), (700 + x, 445)], fill=W)
+
+
+def _resume(d):
+    _play(d)
+    d.rounded_rectangle([212, 730, 812, 790], radius=30, fill=(255, 255, 255, 90))
+    d.rounded_rectangle([212, 730, 560, 790], radius=30, fill=SUN)
+
+
+def _film(d):
+    d.rounded_rectangle([200, 260, 824, 764], radius=40, fill=W)
+    for i in range(6):
+        x = 240 + i * 100
+        d.rectangle([x, 290, x + 50, 340], fill=TOP)
+        d.rectangle([x, 684, x + 50, 734], fill=TOP)
+    d.polygon([(450, 410), (450, 614), (610, 512)], fill=BOTTOM)
+
+
+def _tv(d):
+    d.rounded_rectangle([170, 250, 854, 690], radius=50, fill=W)
+    d.rounded_rectangle([220, 300, 804, 640], radius=24, fill=TOP)
+    d.rectangle([462, 690, 562, 770], fill=W)
+    d.rounded_rectangle([340, 760, 684, 810], radius=24, fill=W)
+
+
+def _shelves(d):
+    for x, h, c in ((220, 520, W), (350, 600, SUN), (480, 560, W)):
+        d.rounded_rectangle([x, 820 - h, x + 110, 820], radius=18, fill=c)
+    d.polygon([(640, 330), (740, 300), (830, 790), (730, 820)], fill=W)
+
+
+def _search(d):
+    d.ellipse([200, 200, 640, 640], outline=W, width=80)
+    d.line([(580, 580), (820, 820)], fill=W, width=110)
+
+
+def _person(d):
+    d.ellipse([382, 190, 642, 450], fill=W)
+    d.pieslice([232, 500, 792, 1060], 180, 360, fill=W)
+
+
+def _gear(d):
+    cx = cy = 512
+    for i in range(8):
+        a = math.radians(i * 45)
+        x, y = cx + 300 * math.cos(a), cy + 300 * math.sin(a)
+        d.regular_polygon((x, y, 90), 4, rotation=i * 45, fill=W)
+    d.ellipse([cx - 280, cy - 280, cx + 280, cy + 280], fill=W)
+    d.ellipse([cx - 120, cy - 120, cx + 120, cy + 120], fill=TOP)
+
+
+def _warning(d):
+    d.polygon([(512, 180), (860, 800), (164, 800)], fill=W)
+    d.rounded_rectangle([477, 380, 547, 640], radius=30, fill=TOP)
+    d.ellipse([475, 680, 549, 754], fill=TOP)
+
+
+def _star(d):
+    pts = []
+    for i in range(10):
+        r = 340 if i % 2 == 0 else 145
+        a = math.radians(-90 + i * 36)
+        pts.append((512 + r * math.cos(a), 540 + r * math.sin(a)))
+    d.polygon(pts, fill=W)
+
+
+def _new(d):
+    _star(d)
+    d.ellipse([440, 470, 584, 614], fill=SUN)
+
+
+def _unwatched(d):
+    d.ellipse([170, 330, 854, 700], fill=W)
+    d.ellipse([382, 385, 642, 645], fill=TOP)
+    d.ellipse([462, 465, 562, 565], fill=SUN)
+
+
+def _tags(d):
+    d.polygon([(220, 300), (560, 300), (820, 560), (560, 820), (220, 480)], fill=W)
+    d.ellipse([300, 360, 380, 440], fill=TOP)
+
+
+def _next(d):
+    _play(d, -90)
+    d.rectangle([660, 250, 740, 640], fill=W)
+    d.rounded_rectangle([212, 730, 812, 790], radius=30, fill=SUN)
+
+
+def _sort(d):
+    for i, w in enumerate((440, 340, 240)):
+        y = 280 + i * 170
+        d.rounded_rectangle([212, y, 212 + w, y + 90], radius=40, fill=W)
+    d.polygon([(700, 560), (860, 560), (780, 720)], fill=SUN)
+    d.rectangle([755, 290, 805, 580], fill=SUN)
+
+
+def _key(d):
+    d.ellipse([170, 330, 470, 630], outline=W, width=80)
+    d.rectangle([440, 445, 860, 515], fill=W)
+    d.rectangle([720, 500, 790, 640], fill=W)
+    d.rectangle([620, 500, 680, 600], fill=W)
+
+
+MENU = {"home": _house, "continue": _resume, "movies": _film, "tv": _tv, "favorites": _heart,
+        "watchlist": _bookmark, "libraries": _shelves, "search": _search, "profile": _person,
+        "settings": _gear, "report": _warning, "recent": _new, "unwatched": _unwatched,
+        "genres": _tags, "nextup": _next, "sort": _sort, "signin": _key}
+
+
+def menu_icons():
+    out_dir = os.path.join(OUT, "menu")
+    os.makedirs(out_dir, exist_ok=True)
+    n = 1024
+    mask = Image.new("L", (n, n), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, n - 1, n - 1], radius=150, fill=255)
+    for name, draw in MENU.items():
+        img = gradient(n, n).convert("RGBA")
+        layer = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+        draw(ImageDraw.Draw(layer))
+        img.alpha_composite(layer)
+        out = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+        out.paste(img, (0, 0), mask)
+        out.resize((256, 256), Image.LANCZOS).save(os.path.join(out_dir, name + ".png"), optimize=True)
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     icon()
     fanart()
+    menu_icons()
     print("wrote", OUT)

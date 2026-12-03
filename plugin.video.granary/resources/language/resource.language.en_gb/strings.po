@@ -226,6 +226,14 @@ msgctxt "#30311"
 msgid "Favorites order"
 msgstr ""
 
+msgctxt "#30312"
+msgid "Mark titles that have subtitles (CC)"
+msgstr ""
+
+msgctxt "#30313"
+msgid "Adds CC after the title of films and episodes that have subtitles, embedded or as separate files."
+msgstr ""
+
 msgctxt "#30320"
 msgid "Date added (newest first)"
 msgstr ""

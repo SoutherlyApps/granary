@@ -31,7 +31,7 @@ import xbmcaddon  # noqa: E402
 import xbmcgui  # noqa: E402
 import xbmcplugin  # noqa: E402
 
-from granary import router, service  # noqa: E402
+from granary import items, router, service  # noqa: E402
 from granary import kodiutils as ku  # noqa: E402
 
 URL = os.environ.get("SILO_URL", "http://localhost:8080")
@@ -199,6 +199,53 @@ class GranaryEndToEnd(unittest.TestCase):
             self.assertEqual(labels(), ["Sample Film (2020)"])
         finally:
             xbmcaddon.SETTINGS["page_size"] = "50"
+
+    def test_06_cc_mark_on_titles_with_subtitles(self):
+        xbmcaddon.SETTINGS["show_cc"] = "true"
+        try:
+            run("catalog", type="movie", sort="title")
+            marked = [lbl for lbl in labels() if lbl.endswith(items.CC_MARK)]
+            self.assertEqual(marked, ["Multi Track Film (2018)" + items.CC_MARK])
+            # The item handed to the player keeps a clean title.
+            answer()
+            run("play", id="movie-tmdb-900004", _argv3="resume:false")
+            ok, li = xbmcplugin.RESOLVED[-1]
+            self.assertTrue(ok)
+            self.assertNotIn("CC", li.getLabel())
+            discard_pending()
+        finally:
+            xbmcaddon.SETTINGS["show_cc"] = "false"
+        run("catalog", type="movie", sort="title")
+        self.assertIn("Multi Track Film (2018)", labels())
+
+    def test_07_menu_icons_are_granary_files(self):
+        run()
+        for url, li, folder in xbmcplugin.DIR["items"]:
+            icon = li.art.get("icon", "")
+            self.assertIn(os.path.join("resources", "media", "menu"), icon, li.getLabel())
+            self.assertTrue(os.path.exists(icon), icon)
+        run("shows_menu")
+        self.assertTrue(find("Next Up")[1].art["icon"].endswith("nextup.png"))
+
+    def test_08_later_pages_keep_the_first_pages_view(self):
+        # Title A-Z: page 1 = Sample Film (movie), page 2 = Sample Show (series).
+        for cid in ("movie-tmdb-900001", "series-tvdb-900003"):
+            run("watchlist_set", id=cid, on="1")
+        xbmcaddon.SETTINGS["page_size"] = "1"
+        xbmcaddon.SETTINGS["watchlist_sort"] = "2"
+        try:
+            run("watchlist")
+            self.assertEqual(labels()[0], "Sample Film (2020)")
+            self.assertEqual(xbmcplugin.DIR["content"], "movies")
+            url, li, folder = find("Next page")
+            run(**params_of(url))
+            self.assertEqual(labels()[0], "Sample Show")
+            self.assertEqual(xbmcplugin.DIR["content"], "movies")     # not "tvshows"
+        finally:
+            xbmcaddon.SETTINGS["page_size"] = "50"
+            xbmcaddon.SETTINGS["watchlist_sort"] = "0"
+            for cid in ("movie-tmdb-900001", "series-tvdb-900003"):
+                run("watchlist_set", id=cid, on="0")
 
     # ------------------------------------------------------------ phase 2 + editions/versions
     def test_10_play_choose_edition_and_version(self):

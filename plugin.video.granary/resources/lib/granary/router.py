@@ -58,6 +58,18 @@ def _content_for(item_list):
     return "videos"
 
 
+def _page_content(ctx, item_list):
+    """Later pages keep the first page's content type. Kodi remembers a view
+    (Wide list, Posters ...) per content type, so a Watchlist whose first page
+    mixes films and shows ("videos") but whose next page is all films
+    ("movies") would otherwise switch view between pages."""
+    carried = ctx.p("content")
+    return carried if carried in CONTENT_TYPES else _content_for(item_list)
+
+
+CONTENT_TYPES = ("movies", "tvshows", "episodes", "seasons", "videos")
+
+
 def _entries(ctx, item_list, show_series=True):
     out = []
     for it in item_list:
@@ -72,7 +84,7 @@ def root(ctx):
     st = ctx.client.state
     entries = []
     if not st.signed_in:
-        entries.append(items.folder_item("[B]Sign in to Silo[/B]", "login", "DefaultUser.png",
+        entries.append(items.folder_item("[B]Sign in to Silo[/B]", "login", "signin",
                                          "Connect Granary to your Silo server."))
         entries.append(items.folder_item("Settings", "settings", "DefaultAddonProgram.png"))
         return _finish(ctx, entries, "files")
@@ -101,7 +113,7 @@ def movies_menu(ctx):
     entries = [
         items.folder_item("All movies (A-Z)", "catalog", "DefaultMovies.png", type="movie", sort="title"),
         items.folder_item("Recently added", "catalog", "DefaultRecentlyAddedMovies.png", type="movie", sort="-added_at"),
-        items.folder_item("Unwatched", "catalog", "DefaultMovies.png", type="movie", sort="title", groups=UNWATCHED),
+        items.folder_item("Unwatched", "catalog", "unwatched", type="movie", sort="title", groups=UNWATCHED),
         items.folder_item("Genres", "genres", "DefaultGenre.png", type="movie"),
     ]
     _finish(ctx, entries, "files", category="Movies")
@@ -111,11 +123,15 @@ def shows_menu(ctx):
     entries = [
         items.folder_item("All TV shows (A-Z)", "catalog", "DefaultTVShows.png", type="series", sort="title"),
         items.folder_item("Recently added", "catalog", "DefaultRecentlyAddedEpisodes.png", type="series", sort="-added_at"),
-        items.folder_item("Next Up", "section_type", "DefaultInProgressShows.png", type="next_up"),
-        items.folder_item("Unwatched", "catalog", "DefaultTVShows.png", type="series", sort="title", groups=UNWATCHED),
+        items.folder_item("Next Up", "section_type", "nextup", type="next_up"),
+        items.folder_item("Unwatched", "catalog", "unwatched", type="series", sort="title", groups=UNWATCHED),
         items.folder_item("Genres", "genres", "DefaultGenre.png", type="series"),
     ]
     _finish(ctx, entries, "files", category="TV Shows")
+
+
+SECTION_ICONS = {"continue_watching": "continue", "next_up": "nextup", "recently_added": "recent",
+                 "new_to_library": "recent", "favorites": "favorites", "watchlist": "watchlist", "genre": "genres"}
 
 
 def home(ctx):
@@ -125,7 +141,8 @@ def home(ctx):
         if not s.get("total_count") and not s.get("items"):
             continue
         entries.append(items.folder_item(s.get("title") or s.get("section_type") or "?", "section",
-                                         "DefaultFolder.png", id=s["id"], title=s.get("title")))
+                                         SECTION_ICONS.get(s.get("section_type"), "home"),
+                                         id=s["id"], title=s.get("title")))
     if not entries:
         entries.append(items.folder_item("Nothing here yet", "home"))
     _finish(ctx, entries, "files", category="Home")
@@ -167,7 +184,7 @@ def section_type(ctx):
 
 
 def catalog(ctx):
-    params = {k: v for k, v in ctx.params.items() if k not in ("action", "page")}
+    params = {k: v for k, v in ctx.params.items() if k not in ("action", "page", "content")}
     params.setdefault("limit", ku.page_size())
     params["image_size"] = ku.image_size()
     data = ctx.client.catalog(**params)
@@ -177,17 +194,19 @@ def catalog(ctx):
         base = {k: v for k, v in ctx.params.items() if k not in ("action", "cursor", "sort")}
         entries.append(_sort_entry(ctx.p("sort") or "", target="catalog", **base))
     entries += _entries(ctx, lst)
+    content = _page_content(ctx, lst)
     nxt = (data.get("page") or {})
     if nxt.get("has_more") and nxt.get("next_cursor"):
         p = dict(ctx.params)
         p.pop("action", None)
         p["cursor"] = nxt["next_cursor"]
+        p["content"] = content
         entries.append(items.next_page("catalog", **p))
     total = data.get("total")
     cat = None
     if total is not None:
         cat = "%d items" % total
-    _finish(ctx, entries, _content_for(lst), category=cat)
+    _finish(ctx, entries, content, category=cat)
 
 
 def genres(ctx):
@@ -285,12 +304,13 @@ def _personal_list(ctx, action, title):
         entries.append(_sort_entry(sort, target=action))
     entries += _entries(ctx, lst)
     page = data.get("page") or {}
+    content = _page_content(ctx, lst)
     if page.get("has_more") and page.get("next_cursor"):
-        entries.append(items.next_page(action, cursor=page["next_cursor"]))
+        entries.append(items.next_page(action, cursor=page["next_cursor"], content=content))
     if not lst:
         li_url, li, folder = items.folder_item("Your %s is empty" % title, "root")
         entries.append((li_url, li, folder))
-    _finish(ctx, entries, _content_for(lst), category="%s - %s" % (title, sort_label(sort)))
+    _finish(ctx, entries, content, category="%s - %s" % (title, sort_label(sort)))
 
 
 # ------------------------------------------------------------------ sorting
