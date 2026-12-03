@@ -129,7 +129,55 @@ def has_subtitles(item):
     return bool((item.get("overlay_summary") or {}).get("multi_sub"))
 
 
-CC_MARK = "  [COLOR FFB8B0A0][LIGHT]CC[/LIGHT][/COLOR]"
+CC_MARK = "  [COLOR FFB8B0A0][LIGHT][CC][/LIGHT][/COLOR]"
+
+# Silo's overlay_summary spellings → what Kodi's media flags expect.
+RESOLUTIONS = {"2160p": (3840, 2160), "1440p": (2560, 1440), "1080p": (1920, 1080), "1080i": (1920, 1080),
+               "720p": (1280, 720), "576p": (720, 576), "576i": (720, 576), "480p": (720, 480), "480i": (720, 480)}
+VIDEO_CODECS = {"H.265": "hevc", "H.264": "h264", "AV1": "av1", "VP9": "vp9", "MPEG-4": "mpeg4",
+                "MPEG-2": "mpeg2video", "VC-1": "vc1"}
+AUDIO_CODECS = {"Atmos": "truehd", "TrueHD": "truehd", "DTS-HD": "dtshd_ma", "DTS": "dca", "EAC3": "eac3",
+                "AC3": "ac3", "AAC": "aac", "FLAC": "flac"}
+CHANNELS = {"Mono": 1, "Stereo": 2, "5.1": 6, "6.1": 7, "7.1": 8}
+
+
+def _aspect(text):
+    try:
+        a, b = (text or "").split(":")
+        return round(float(a) / float(b), 2)
+    except (ValueError, ZeroDivisionError):
+        return 0.0
+
+
+def _hdr(text):
+    text = text or ""
+    if text.startswith("DV"):
+        return "dolbyvision"
+    if text == "HLG":
+        return "hlg"
+    return "hdr10" if text else ""
+
+
+def stream_flags(item, duration=0):
+    """Kodi stream details from Silo's overlay_summary (the title's best
+    file), so skins show resolution / codec / HDR / audio flags for every
+    title, not only ones Kodi has already played. None when Silo has none."""
+    import xbmc
+    ov = item.get("overlay_summary") or {}
+    width, height = RESOLUTIONS.get((ov.get("resolution") or "").lower(), (0, 0))
+    vcodec = VIDEO_CODECS.get(ov.get("video_codec") or "", "")
+    video = None
+    if width or vcodec:
+        video = xbmc.VideoStreamDetail(width=width, height=height, aspect=_aspect(ov.get("aspect_ratio")),
+                                       duration=int(duration or 0), codec=vcodec)
+        hdr = _hdr(ov.get("hdr"))
+        if hdr and hasattr(video, "setHDRType"):     # Kodi 21+; Kodi 20 has no HDR flag here
+            video.setHDRType(hdr)
+    acodec = AUDIO_CODECS.get(ov.get("audio") or "", "")
+    chan = ov.get("audio_channels") or ""
+    channels = CHANNELS.get(chan) or (int(chan[:-2]) if chan.endswith("ch") and chan[:-2].isdigit() else 0)
+    audio = xbmc.AudioStreamDetail(channels=channels, codec=acodec) if (acodec or channels) else None
+    return video, audio
 
 
 def build(item, client, show_series=False, extra_plot=None, cc=True):
@@ -168,7 +216,7 @@ def build(item, client, show_series=False, extra_plot=None, cc=True):
             tag.setFirstAired(date[:10])
     if item.get("genres"):
         tag.setGenres(list(item["genres"]))
-    if item.get("studios"):
+    if item.get("studios") and ku.setting_bool("show_studio"):
         tag.setStudios([s if isinstance(s, str) else s.get("name", "") for s in item["studios"]])
     if item.get("content_rating"):
         tag.setMpaa(item["content_rating"])
@@ -201,6 +249,15 @@ def build(item, client, show_series=False, extra_plot=None, cc=True):
         tag.setPlaycount(1)
     if st["position"] and dur and t in PLAYABLE:
         tag.setResumePoint(float(st["position"]), float(dur))
+    if cc and t in PLAYABLE and ku.setting_bool("show_flags"):   # the played item gets real ones from Kodi
+        try:
+            video, audio = stream_flags(item, dur)
+            if video:
+                tag.addVideoStream(video)
+            if audio:
+                tag.addAudioStream(audio)
+        except Exception as exc:  # noqa: BLE001 - flags are cosmetic; never break a list for them
+            ku.log("quality flags skipped: %s" % exc)
 
     art = {}
     poster = client.absolute(item.get("poster_url") or item.get("series_poster_url") or "")

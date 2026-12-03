@@ -68,9 +68,31 @@ class Actor(object):
         self.name = name
 
 
+class VideoStreamDetail(object):
+    # Kodi 20's signature (no hdrType); Kodi 21 adds it and setHDRType.
+    def __init__(self, width=0, height=0, aspect=0.0, duration=0, codec="", stereoMode="", language=""):
+        self.width, self.height, self.aspect, self.duration = width, height, aspect, duration
+        self.codec, self.hdrType = codec, ""
+
+    def setHDRType(self, t):
+        self.hdrType = t
+
+
+class AudioStreamDetail(object):
+    def __init__(self, channels=-1, codec="", language=""):
+        self.channels, self.codec, self.language = channels, codec, language
+
+
 class InfoTagVideo(object):
     def __init__(self):
         self.data = {}
+        self.streams = {"video": [], "audio": []}
+
+    def addVideoStream(self, s):
+        self.streams["video"].append(s)
+
+    def addAudioStream(self, s):
+        self.streams["audio"].append(s)
 
     def __getattr__(self, name):
         if name.startswith("set"):

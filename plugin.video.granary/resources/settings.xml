@@ -189,6 +189,16 @@
                     </constraints>
                     <control type="list" format="string"/>
                 </setting>
+                <setting id="show_flags" type="boolean" label="30314" help="30315">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="show_studio" type="boolean" label="30316" help="30317">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
                 <setting id="show_cc" type="boolean" label="30312" help="30313">
                     <level>0</level>
                     <default>true</default>

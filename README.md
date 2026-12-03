@@ -81,7 +81,11 @@ By default Silo picks the audio track and subtitles from your Silo profile's set
 
 *Play edition / version...* in the context menu always asks both. You can still switch tracks during playback in Kodi's player as usual.
 
-Films and episodes that have subtitles (embedded or as separate files) show **CC** after their title in lists. Turn this off under **Settings → Interface → Mark titles that have subtitles (CC)**.
+Films and episodes that have subtitles (embedded or as separate files) show **[CC]** after their title in lists. Turn this off under **Settings → Interface → Mark titles that have subtitles (CC)**.
+
+## Quality flags and studio logos
+
+Granary gives Kodi each title's resolution, HDR, video codec and audio format (from the best file Silo has), so skins show their flags (4K, DOLBY VISION, H.265, DTS-MA, 5.1 ...) in every list, not only for films you've played before. It also passes the studio, which many skins show as a logo. Both can be turned off under **Settings → Interface**: *Show quality flags* and *Show studio*. Whether and where the flags appear depends on the skin.
 
 ## Sorting
 
@@ -115,7 +119,7 @@ The Watchlist and Favorites order is remembered. It's also under **Settings → 
 | Playback → Device (advanced) | Allow server conversion | on |
 | | Device plays HDR10/HLG, Dolby Vision, AV1 | on, on, off |
 | Interface | Watchlist order, Favorites order | date added, newest first |
-| | Items per page (25/50/100), artwork size, CC mark, debug logging | 50, large, on, off |
+| | Items per page (25/50/100), artwork size, quality flags, studio, CC mark, debug logging | 50, large, on, on, on, off |
 
 ## Widgets for skins
 

@@ -234,6 +234,22 @@ msgctxt "#30313"
 msgid "Adds CC after the title of films and episodes that have subtitles, embedded or as separate files."
 msgstr ""
 
+msgctxt "#30314"
+msgid "Show quality flags (4K, HDR, codec, audio)"
+msgstr ""
+
+msgctxt "#30315"
+msgid "Gives the skin each title's resolution, HDR, video codec and audio format from Silo, so it can show its flags in every list."
+msgstr ""
+
+msgctxt "#30316"
+msgid "Show studio"
+msgstr ""
+
+msgctxt "#30317"
+msgid "Gives the skin each title's studio, which many skins show as a logo (A24, Pixar ...)."
+msgstr ""
+
 msgctxt "#30320"
 msgid "Date added (newest first)"
 msgstr ""

@@ -218,6 +218,22 @@ class GranaryEndToEnd(unittest.TestCase):
         run("catalog", type="movie", sort="title")
         self.assertIn("Multi Track Film (2018)", labels())
 
+    def test_06b_quality_flags_and_studio_options(self):
+        run("catalog", type="movie", sort="title")
+        tag = find("Sample Film")[1].tag             # best file: 4K H.264, AAC mono
+        v, a = tag.streams["video"][0], tag.streams["audio"][0]
+        self.assertEqual((v.width, v.height, v.codec), (3840, 2160, "h264"))
+        self.assertAlmostEqual(v.aspect, 1.78)
+        self.assertEqual((a.codec, a.channels), ("aac", 1))
+        multi = find("Multi Track Film")[1].tag
+        self.assertEqual((multi.streams["audio"][0].codec, multi.streams["audio"][0].channels), ("ac3", 6))
+        xbmcaddon.SETTINGS["show_flags"] = "false"
+        try:
+            run("catalog", type="movie", sort="title")
+            self.assertEqual(find("Sample Film")[1].tag.streams, {"video": [], "audio": []})
+        finally:
+            xbmcaddon.SETTINGS["show_flags"] = "true"
+
     def test_07_menu_icons_are_granary_files(self):
         run()
         for url, li, folder in xbmcplugin.DIR["items"]:
