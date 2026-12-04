@@ -157,11 +157,13 @@ plugin://plugin.video.granary/?action=watchlist
 
 1. If Kodi's debug logging is off, Granary offers to turn it on. Make the problem happen again, then come back.
 2. Granary collects the newest part of the Kodi log, optionally plus the previous session's log if Kodi crashed. Before anything leaves the TV, it removes:
-   - the Silo server address, tokens and signed links, passwords and PINs;
+   - the Silo server address and any other host media came from (shown as `<stream-host-1>` ...), tokens and signed links, passwords and PINs;
    - account and profile names, e-mail, IP and MAC addresses;
    - home-folder user names.
 3. It uploads the log and shows a **QR code**. Scan it with a phone and describe what went wrong. **A description is required**; empty or "doesn't work" reports are refused.
 4. The report becomes a GitHub issue. The phone shows the issue number, and so does the TV within a few seconds. Granary then offers to turn debug logging off again.
+
+Each playback also writes where the stream came from to the log, so streaming problems can be traced: whether it came from the Silo server or another host (a stream proxy node), which CDN served it if any (Cloudflare, CloudFront, Fastly, Bunny, Akamai ...), the CDN location (POP) and cache status, the time to the first byte and the speed over the first megabyte. Look for `stream source:` and `API reply:` in the log.
 
 Behind it is a small web service on Vercel (`relay/`, at https://granary-report.vercel.app). It stores logs privately in Vercel Blob and files issues with a GitHub token that never ships in the add-on. Report links expire after 48 hours. Full logs are deleted automatically 90 days after a report; the description and log excerpt stay in the GitHub issue.
 

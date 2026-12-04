@@ -89,7 +89,8 @@ def collect_log(include_previous):
         parts.append("===== current Kodi session (kodi.log) =====\n" + current)
     st = ku.state()
     names = [st.get("username"), st.get("profile_name")]
-    return logclean.clean("\n\n".join(parts), st.get("server_url") or "", names)
+    return logclean.clean("\n\n".join(parts), st.get("server_url") or "", names,
+                          stream_hosts=st.get("stream_hosts") or ())
 
 
 def platform_name():

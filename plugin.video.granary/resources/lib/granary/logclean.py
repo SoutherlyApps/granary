@@ -40,11 +40,17 @@ def _host_patterns(server_url):
     return out
 
 
-def clean(text, server_url="", names=()):
-    """Return text with private details replaced by <placeholders>."""
+def clean(text, server_url="", names=(), stream_hosts=()):
+    """Return text with private details replaced by <placeholders>.
+    `stream_hosts` are other hosts media came from (proxy nodes, CDN names);
+    they become <stream-host-1>, <stream-host-2> ... so they stay
+    distinguishable without being shown."""
     out = text or ""
     for pat in _host_patterns(server_url):
         out = re.sub(pat, "<silo-server>", out, flags=re.I)
+    for i, host in enumerate(h for h in stream_hosts or () if h):
+        for pat in _host_patterns("https://" + host):
+            out = re.sub(pat, "<stream-host-%d>" % (i + 1), out, flags=re.I)
     for pattern, repl in RULES:
         out = pattern.sub(repl, out)
     for name in names:

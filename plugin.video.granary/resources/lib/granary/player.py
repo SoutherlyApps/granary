@@ -333,6 +333,11 @@ def play(handle, content_id, ask=False, start=None, kodi_resume=None):
         return _fail(handle, "Playback failed: %s" % exc.friendly)
     except pb.PlanError as exc:
         return _fail(handle, str(exc))
+    try:
+        from granary import cdn
+        ku.log("API reply: %s" % cdn.describe(client.last_headers))
+    except Exception:  # noqa: BLE001
+        pass
     ku.log("playing %s file %s (%s) via %s (%s)%s" % (
         content_id, version["file_id"], edition["label"], plan["delivery"], plan["decision_reason"],
         (" warnings: " + ", ".join(str(w) for w in plan["warnings"])) if plan["warnings"] else ""))
@@ -400,3 +405,22 @@ def play(handle, content_id, ask=False, start=None, kodi_resume=None):
         xbmcplugin.setResolvedUrl(handle, True, li)
     else:
         xbmc.Player().play(plan["url"], li)
+    check_stream_source(client, plan)
+
+
+def check_stream_source(client, plan):
+    """Log where the stream comes from (Silo, a proxy node, a CDN) and how
+    fast its first megabyte arrives. Runs after Kodi has the stream, so it
+    never delays playback; failures only go to the log."""
+    try:
+        from granary import cdn
+        host = cdn.host_of(plan["url"])
+        server_host = cdn.host_of(client.server)
+        if host and host != server_host:
+            # Report a problem hides these like the server address.
+            hosts = [h for h in client.state.get("stream_hosts") or [] if h != host][-9:] + [host]
+            client.state.update(stream_hosts=hosts)
+        result = cdn.probe(plan["url"], headers=plan.get("headers") or {}, context=client._ctx)
+        ku.log(cdn.summary(result, client.server))
+    except Exception as exc:  # noqa: BLE001
+        ku.log("stream source check failed: %s" % exc)

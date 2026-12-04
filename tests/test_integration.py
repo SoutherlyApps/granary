@@ -285,6 +285,15 @@ class GranaryEndToEnd(unittest.TestCase):
         pending = ku.peek_pending()
         self.assertEqual(pending["content_id"], "movie-tmdb-900001")
         type(self).stream_url = li.path
+        # Where the stream came from goes to the log (for CDN problems).
+        logs = [m for _, m in xbmc.LOGS]
+        self.assertTrue(any(m.startswith("[plugin.video.granary] API reply: CDN: none recognised") for m in logs),
+                        logs[-10:])
+        src = [m for m in logs if "stream source:" in m]
+        self.assertTrue(src, logs[-10:])
+        self.assertIn("stream source: the Silo server; CDN: none recognised", src[-1])
+        self.assertIn("HTTP 206", src[-1])
+        self.assertIn("Mbit/s over the first MB", src[-1])
 
     def test_11_service_reports_progress_and_stop(self):
         player = service.GranaryPlayer()

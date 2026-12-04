@@ -119,6 +119,7 @@ class SiloClient(object):
     def __init__(self, state, verify_ssl=True, timeout=30, log=None, device_name="Kodi"):
         self.state = state
         self.timeout = timeout
+        self.last_headers = {}   # response headers of the last API call (CDN check)
         self.log = log or (lambda msg: None)
         self.device_name = device_name
         self._ctx = None
@@ -181,9 +182,11 @@ class SiloClient(object):
             resp = request.urlopen(req, timeout=self.timeout, context=self._ctx)
             raw = resp.read()
             status = resp.getcode()
+            self.last_headers = dict(resp.headers.items())
         except urlerror.HTTPError as exc:
             raw = exc.read()
             status = exc.code
+            self.last_headers = dict(exc.headers.items()) if exc.headers else {}
         except (urlerror.URLError, OSError) as exc:
             raise SiloError(0, "network", str(getattr(exc, "reason", exc)))
         payload = None
