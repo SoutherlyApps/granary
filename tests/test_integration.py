@@ -710,6 +710,49 @@ class GranaryEndToEnd(unittest.TestCase):
         finally:
             xbmcaddon.SETTINGS["calendar_filter"] = "0"
 
+    def test_42_calendar_odd_replies(self):
+        """Odd events are shown or skipped, and a failing list keeps the
+        Show: line so another one can be chosen."""
+        from granary import api
+        odd = {"events": [
+            {"date": "2026-12-05", "items": [
+                {"type": "movie", "title": "Film Without Id", "content_id": None, "air_date": None,
+                 "local_air_date": None, "air_at": "2026-12-05T08:00:00+11:00", "badges": ["digital"]},
+                {"type": "movie", "title": "A Film", "content_id": "movie-x", "air_date": "2026-12-05T00:00:00Z",
+                 "badges": None, "watched": True},
+                {"type": "episode", "title": "Show", "season_number": "2", "episode_number": None,
+                 "series_id": None, "content_id": None, "air_at": "garbage"},
+                {"type": "season_premiere", "title": "Other", "season_number": 3, "episode_number": 1,
+                 "series_id": "series-y", "air_at": "2026-12-05T10:30:00Z", "badges": ["season_premiere"]},
+                "not an event", None]},
+            {"date": None, "items": None}, "junk"]}
+        real = api.SiloClient.calendar
+        try:
+            api.SiloClient.calendar = lambda *a, **k: odd
+            run("calendar", start="2026-12-04")
+            lbls = labels()
+            self.assertTrue(lbls[0].startswith("[B]Show:[/B]"), lbls)
+            self.assertTrue(any("Film Without Id" in lbl and "Digital release" in lbl for lbl in lbls), lbls)
+            self.assertTrue(any("A Film" in lbl for lbl in lbls), lbls)
+            self.assertTrue(any(lbl.split("   ")[-1] == "Show" for lbl in lbls), lbls)
+            self.assertTrue(any("Other · S03E01" in lbl for lbl in lbls), lbls)
+            self.assertEqual(params_of(find("Other")[0]), {"action": "seasons", "id": "series-y"})
+
+            def boom(*a, **k):
+                raise api.SiloError(500, "internal", "The server had a problem")
+            api.SiloClient.calendar = boom
+            run("calendar")
+            lbls = labels()
+            self.assertTrue(lbls[0].startswith("[B]Show:[/B]"), lbls)
+            self.assertTrue(any(lbl.startswith("Couldn't load this list") for lbl in lbls), lbls)
+            self.assertIn("Later", lbls[-1])
+
+            api.SiloClient.calendar = lambda *a, **k: None
+            run("calendar")
+            self.assertTrue(any(lbl.startswith("Nothing on the calendar") for lbl in labels()))
+        finally:
+            api.SiloClient.calendar = real
+
     # ------------------------------------------------------------ downloads
     def _downloads_on(self):
         from granary import downloads

@@ -3,7 +3,9 @@
 
 import datetime
 import time
+import traceback
 
+import xbmc
 import xbmcgui
 
 from granary import items
@@ -44,8 +46,25 @@ def timezone_name():
     return "Etc/GMT%+d" % -hours
 
 
+def _date(value):
+    """A date from YYYY-MM-DD (or a longer timestamp); None when unreadable."""
+    try:
+        return datetime.date(*[int(x) for x in str(value)[:10].split("-")])
+    except (TypeError, ValueError):
+        return None
+
+
+def _int(value):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
 def day_label(iso_day, today):
-    d = datetime.date(*[int(x) for x in iso_day.split("-")])
+    d = _date(iso_day)
+    if d is None:
+        return ""
     delta = (d - today).days
     if delta == 0:
         return "Today"
@@ -59,27 +78,27 @@ def day_label(iso_day, today):
 def local_time(event):
     """HH:MM of the airing on this device's clock, when Silo knows the instant."""
     at = event.get("air_at")
-    if not at:
+    if not at or not isinstance(at, str):
         return ""
     try:
-        stamp = datetime.datetime.strptime(at[:19], "%Y-%m-%dT%H:%M:%S")
-    except ValueError:
+        stamp = datetime.datetime.strptime(at[:19].replace(" ", "T"), "%Y-%m-%dT%H:%M:%S")
+        if at.endswith("Z") or at[19:].startswith("+00"):
+            stamp = stamp.replace(tzinfo=datetime.timezone.utc).astimezone()
+        return stamp.strftime("%H:%M")
+    except (ValueError, OverflowError, OSError):
         return ""
-    if at.endswith("Z") or at[19:].startswith("+00"):
-        stamp = stamp.replace(tzinfo=datetime.timezone.utc).astimezone()
-    return stamp.strftime("%H:%M")
 
 
 def event_label(ev, today):
     day = day_label(ev.get("local_air_date") or ev.get("air_date") or "", today)
-    when = day + (" " + local_time(ev) if local_time(ev) else "")
-    title = ev.get("title") or "?"
-    if ev.get("type") in ("episode", "season_premiere"):
-        s, e = ev.get("season_number"), ev.get("episode_number")
-        code = "S%02dE%02d" % (int(s), int(e)) if s is not None and e is not None else ""
-        title = " · ".join(x for x in (title, code, ev.get("episode_title") or "") if x)
+    when = " ".join(x for x in (day, local_time(ev)) if x)
+    title = str(ev.get("title") or "?")
+    if ev.get("type") != "movie":
+        s, e = _int(ev.get("season_number")), _int(ev.get("episode_number"))
+        code = "S%02dE%02d" % (s, e) if s is not None and e is not None else ""
+        title = " · ".join(x for x in (title, code, str(ev.get("episode_title") or "")) if x)
     badges = [BADGES[b] for b in ev.get("badges") or [] if b in BADGES]
-    label = "[B]%s[/B]   %s" % (when, title)
+    label = "[B]%s[/B]   %s" % (when, title) if when else title
     if badges:
         label += "  [COLOR FFB8B0A0][LIGHT]%s[/LIGHT][/COLOR]" % ", ".join(badges)
     return label
@@ -93,13 +112,16 @@ def entry(ev, client, today):
     poster = client.absolute(ev.get("poster_url") or "")
     if poster:
         li.setArt({"poster": poster, "thumb": poster, "icon": poster})
-    aired = ev.get("air_date") or ""
+    aired = _date(ev.get("air_date"))
+    aired = aired.isoformat() if aired else ""
     if ev.get("type") == "movie":
         tag.setMediaType("movie")
         # Kodi lists the title rather than the label: keep the day on it.
         tag.setTitle(label)
         if aired:
             tag.setPremiered(aired)
+        if not ev.get("content_id"):
+            return items.url(action="calendar"), li, True
         if ev.get("watched"):
             tag.setPlaycount(1)
         li.setProperty("IsPlayable", "true")
@@ -107,29 +129,51 @@ def entry(ev, client, today):
     tag.setMediaType("episode")
     tag.setTvShowTitle(ev.get("title") or "")
     tag.setTitle(label)
-    if ev.get("season_number") is not None:
-        tag.setSeason(int(ev["season_number"]))
-    if ev.get("episode_number") is not None:
-        tag.setEpisode(int(ev["episode_number"]))
+    if _int(ev.get("season_number")) is not None:
+        tag.setSeason(_int(ev["season_number"]))
+    if _int(ev.get("episode_number")) is not None:
+        tag.setEpisode(_int(ev["episode_number"]))
     if aired:
         tag.setFirstAired(aired)
     if ev.get("watched"):
         tag.setPlaycount(1)
     # The show's seasons: the episode may not be in the library yet.
     series = ev.get("series_id") or ev.get("content_id")
+    if not series:
+        return items.url(action="calendar"), li, True
     return items.url(action="seasons", id=series), li, True
+
+
+def safe_entry(ev, client, today):
+    """entry(), or a plain line when an event has a shape Granary doesn't
+    expect: one odd event must not take the whole calendar down."""
+    try:
+        return entry(ev, client, today)
+    except Exception:  # noqa: BLE001
+        ku.log("calendar event skipped: %r\n%s" % (ev, traceback.format_exc()), xbmc.LOGWARNING)
+        title = ev.get("title") if isinstance(ev, dict) else None
+        return items.url(action="calendar"), xbmcgui.ListItem(str(title or "?"), offscreen=True), True
+
+
+def start_date(start):
+    return _date(start) or datetime.date.today()
 
 
 def listing(client, start=None):
     """Entries for the window starting at `start` (YYYY-MM-DD, default today)."""
     today = datetime.date.today()
-    first = datetime.date(*[int(x) for x in start.split("-")]) if start else today
+    first = start_date(start)
     last = first + datetime.timedelta(days=DAYS - 1)
     label, key = current_filter()
     data = client.calendar(first.isoformat(), last.isoformat(), key, timezone_name())
     out = []
-    for day in data.get("events") or []:
+    for day in (data.get("events") if isinstance(data, dict) else None) or []:
+        if not isinstance(day, dict):
+            continue
         for ev in day.get("items") or []:
-            ev.setdefault("local_air_date", day.get("date"))
-            out.append(entry(ev, client, today))
+            if not isinstance(ev, dict):
+                continue
+            if not ev.get("local_air_date"):
+                ev["local_air_date"] = day.get("date")
+            out.append(safe_entry(ev, client, today))
     return out, first, last, label

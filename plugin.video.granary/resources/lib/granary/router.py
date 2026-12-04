@@ -404,7 +404,19 @@ def search(ctx):
 def calendar(ctx):
     import datetime
     from granary import agenda
-    entries, first, last, label = agenda.listing(ctx.client, ctx.p("start"))
+    try:
+        entries, first, last, label = agenda.listing(ctx.client, ctx.p("start"))
+    except Exception as exc:  # noqa: BLE001
+        # Keep the Show: line so another list can be chosen: the choice is
+        # saved, and an error page alone would lock the calendar.
+        import traceback
+        ku.log("calendar failed: %s" % traceback.format_exc(), xbmc.LOGWARNING)
+        first = agenda.start_date(ctx.p("start"))
+        last = first + datetime.timedelta(days=agenda.DAYS - 1)
+        label = agenda.current_filter()[0]
+        reason = exc.friendly if isinstance(exc, SiloError) else "unexpected reply (see the log)"
+        entries = [items.folder_item("Couldn't load this list: %s" % reason, "calendar", "calendar",
+                                     start=first.isoformat())]
     head = items.folder_item("[B]Show:[/B] %s" % label, "calendar_filter", "sort",
                              "Choose which shows and films the calendar lists.")
     head[1].setProperty("SpecialSort", "top")
