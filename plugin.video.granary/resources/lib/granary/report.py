@@ -77,6 +77,28 @@ def _read_tail(path, max_bytes):
     return logclean.tail(data.decode("utf-8", "replace"), max_bytes)
 
 
+NOTE_MARKERS = ("stream source:", "API reply:", "buffering", "playback summary:", "playing ")
+MAX_NOTES = 80
+
+
+def playback_notes(path):
+    """Granary's playback lines from the whole log: the start of a two-hour
+    film can fall outside the newest 3 MB, and these are what a streaming
+    problem is diagnosed from."""
+    if not xbmcvfs.exists(path):
+        return ""
+    notes = []
+    with open(path, "rb") as fh:
+        for raw in fh:
+            if b"[plugin.video.granary]" not in raw:
+                continue
+            line = raw.decode("utf-8", "replace").rstrip()
+            if any(m in line for m in NOTE_MARKERS):
+                notes.append(line)
+                del notes[:-MAX_NOTES]
+    return "\n".join(notes)
+
+
 def collect_log(include_previous):
     folder = xbmcvfs.translatePath("special://logpath")
     parts = []
@@ -84,6 +106,9 @@ def collect_log(include_previous):
         old = _read_tail(os.path.join(folder, "kodi.old.log"), OLD_LOG_BYTES)
         if old:
             parts.append("===== previous Kodi session (kodi.old.log) =====\n" + old)
+    notes = playback_notes(os.path.join(folder, "kodi.log"))
+    if notes:
+        parts.append("===== Granary playback notes (whole session) =====\n" + notes)
     current = _read_tail(os.path.join(folder, "kodi.log"), LOG_BYTES)
     if current:
         parts.append("===== current Kodi session (kodi.log) =====\n" + current)

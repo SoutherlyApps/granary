@@ -306,8 +306,26 @@ class GranaryEndToEnd(unittest.TestCase):
         player.onPlayBackPaused()
         xbmc.Player.position = 21.5
         player.sample()
+        # A stall mid-film: logged with its position, and the stream checked.
+        player.onPlayBackResumed()
+        player.session.started -= 3600
+        player.session.position = 4350.0
+        xbmc.CONDITIONS["Player.Caching"] = True
+        player.watch_buffering()
+        player.session.stall_since -= 7
+        xbmc.CONDITIONS["Player.Caching"] = False
+        player.watch_buffering()
+        logs = [m for _, m in xbmc.LOGS]
+        self.assertTrue(any("buffering at 1:12:30 for 7 s (stall 1 this playback)" in m for m in logs), logs[-5:])
+        for _ in range(100):
+            if any("after buffering, stream source: the Silo server" in m for _, m in xbmc.LOGS):
+                break
+            time.sleep(0.1)
+        self.assertTrue(any("after buffering, stream source: the Silo server" in m for _, m in xbmc.LOGS))
+        player.session.position = 21.5
         xbmc.Player.playing = False
         player.onPlayBackStopped()
+        self.assertTrue(any("playback summary: 1 stall(s), 7 s buffering in total" in m for _, m in xbmc.LOGS))
         self.assertIsNone(player.session)
         detail = admin_call("GET", "/catalog/items/movie-tmdb-900001", token=self.token, profile=self.profile)
         ud = detail["user_data"]

@@ -9,10 +9,12 @@ import uuid
 import xbmc
 
 from granary import kodiutils as ku
+from granary import playback as pb
 from granary.api import SiloError
 
 REPORT_EVERY = 10.0  # seconds
 START_CHECK_DELAY = 4.0  # seconds after playback starts
+STARTUP_GRACE = 15.0     # buffering this soon after start is start-up, not a stall
 
 
 def _base(url):
@@ -36,6 +38,13 @@ class Session(object):
         # Kodi applies its own resume seek just after playback starts, so
         # check the position a few seconds later.
         self.check_start_at = time.time() + START_CHECK_DELAY if self.expected_start >= 5 else None
+        self.url = pending.get("url")
+        self.headers = pending.get("headers") or {}
+        self.started = time.time()
+        self.stall_since = None   # when Kodi started buffering mid-play
+        self.stall_at = 0.0
+        self.stalls = 0
+        self.stall_secs = 0.0
         self.sequence = 0
         self.position = 0.0
         self.paused = False
@@ -81,6 +90,38 @@ class GranaryPlayer(xbmc.Player):
             except RuntimeError:
                 pass
 
+    def watch_buffering(self):
+        """Log each stall during playback (Kodi's Player.Caching), with a
+        stream check on the 1st and 5th, so a report after a long film still
+        shows when and where it buffered. Start-up buffering isn't counted."""
+        s = self.session
+        if not s or s.paused:
+            return
+        caching = xbmc.getCondVisibility("Player.Caching")
+        if caching and s.stall_since is None:
+            if time.time() - s.started > STARTUP_GRACE:
+                s.stall_since, s.stall_at = time.time(), s.position
+        elif not caching and s.stall_since is not None:
+            secs = time.time() - s.stall_since
+            s.stall_since = None
+            if secs < 1:
+                return
+            s.stalls += 1
+            s.stall_secs += secs
+            ku.log("buffering at %s for %.0f s (stall %d this playback)" % (
+                pb.fmt_duration(s.stall_at), secs, s.stalls))
+            if s.stalls in (1, 5) and s.url and not s.local:
+                threading.Thread(target=self._check_stream, args=(s.url, s.headers), daemon=True).start()
+
+    def _check_stream(self, url, headers):
+        try:
+            from granary import cdn
+            client = self._client()
+            ku.log("after buffering, " + cdn.summary(cdn.probe(url, headers=headers, context=client._ctx),
+                                                     client.server))
+        except Exception as exc:  # noqa: BLE001
+            ku.log("stream check after buffering failed: %s" % exc)
+
     def report(self, force=False):
         with self.lock:
             s = self.session
@@ -115,6 +156,8 @@ class GranaryPlayer(xbmc.Player):
             if ended and s.duration:
                 s.position = s.duration
             seq, pos = s.next_seq(), s.position
+        if s.stalls:
+            ku.log("playback summary: %d stall(s), %.0f s buffering in total" % (s.stalls, s.stall_secs))
         if s.local:
             duration = s.duration
             try:
@@ -277,6 +320,7 @@ def run():
             if player.isPlaying():
                 with player.lock:
                     player.sample()
+                    player.watch_buffering()
                 player.report()
         if monitor.waitForAbort(1):
             break

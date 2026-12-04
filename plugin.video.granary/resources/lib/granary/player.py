@@ -400,6 +400,7 @@ def play(handle, content_id, ask=False, start=None, kodi_resume=None):
         "subtitle": sub_target,
         "added_subtitles": len(plan["subtitles"]),
         "delivery": plan["delivery"],
+        "headers": plan.get("headers") or {},
     })
     if handle >= 0:
         xbmcplugin.setResolvedUrl(handle, True, li)

@@ -57,3 +57,24 @@ class Clean(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Notes(unittest.TestCase):
+    def test_playback_notes_from_whole_log(self):
+        import tempfile
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), "kodistub"))
+        from granary import report
+        lines = ["00:00 info <general>: [plugin.video.granary] playing movie-1 file 5 (Standard) via original",
+                 "00:00 info <general>: [plugin.video.granary] stream source: the Silo server; CDN: none recognised"]
+        lines += ["00:%02d debug <general>: noise %d" % (i % 60, i) for i in range(5000)]
+        lines += ["01:12 info <general>: [plugin.video.granary] buffering at 1:12:30 for 7 s (stall 1 this playback)",
+                  "01:12 info <general>: [plugin.video.granary] route calendar {}"]
+        with tempfile.NamedTemporaryFile("w", suffix=".log", delete=False) as fh:
+            fh.write("\n".join(lines))
+        try:
+            notes = report.playback_notes(fh.name).splitlines()
+        finally:
+            os.unlink(fh.name)
+        self.assertEqual(len(notes), 3, notes)
+        self.assertIn("stream source:", notes[1])
+        self.assertIn("buffering at 1:12:30", notes[2])
