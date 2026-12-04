@@ -1353,9 +1353,18 @@ class GranaryEndToEnd(unittest.TestCase):
             xbmcaddon.SETTINGS["page_size"] = page_size
             for k in env:
                 os.environ.pop(k, None)
-        self.assertFalse(trakt.configured())
-        run()
-        self.assertNotIn("Trakt", labels())         # no Trakt app in this build: no menu entry
+        import types
+        real = sys.modules.get("granary.trakt_app")
+        sys.modules["granary.trakt_app"] = types.ModuleType("granary.trakt_app")   # a build without an app
+        try:
+            self.assertFalse(trakt.configured())
+            run()
+            self.assertNotIn("Trakt", labels())     # no Trakt app in this build: no menu entry
+        finally:
+            if real:
+                sys.modules["granary.trakt_app"] = real
+            else:
+                sys.modules.pop("granary.trakt_app", None)
 
     def test_99_sign_out(self):
         answer(True)

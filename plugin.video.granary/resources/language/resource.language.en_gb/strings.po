@@ -495,7 +495,7 @@ msgid "Sign in to Trakt..."
 msgstr ""
 
 msgctxt "#30604"
-msgid "Shows a code to enter at trakt.tv/activate on your phone or computer."
+msgid "Shows a code to enter on Trakt's activation page, on your phone or computer."
 msgstr ""
 
 msgctxt "#30605"

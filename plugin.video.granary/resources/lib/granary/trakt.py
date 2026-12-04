@@ -1,7 +1,8 @@
 """Trakt: sign-in (device code), and the lists Granary shows.
 
 Silo no longer talks to Trakt, so Granary signs in to Trakt itself, with its
-own Trakt app (client ID and secret in trakt_app.py). The sign-in is kept per
+own Trakt app (its client ID in trakt_app.py; newer Trakt apps sign in with
+PKCE and have no client secret, older ones have one). The sign-in is kept per
 Kodi profile in trakt.json in the add-on's profile folder, whatever Silo
 server or profile is in use.
 
@@ -52,22 +53,29 @@ class NotConfigured(Exception):
 
 
 def app_credentials():
-    """(client_id, client_secret) or raise NotConfigured. Tests set them in
-    the environment."""
+    """(client_id, client_secret) or raise NotConfigured. The secret is ''
+    for apps Trakt issued without one. Tests set them in the environment."""
     cid = os.environ.get("GRANARY_TRAKT_CLIENT_ID")
     secret = os.environ.get("GRANARY_TRAKT_CLIENT_SECRET")
     if not cid:
         try:
-            from granary import trakt_app  # noqa: WPS433 - optional file, added by the maintainer
+            import importlib
+            trakt_app = importlib.import_module("granary.trakt_app")   # optional file, added by the maintainer
             cid = getattr(trakt_app, "CLIENT_ID", "")
             secret = getattr(trakt_app, "CLIENT_SECRET", "")
         except ImportError:
             pass
     cid, secret = (cid or "").strip(), (secret or "").strip()
     placeholder = lambda v: "..." in v or v.lower().startswith("your ")  # noqa: E731 - the README's example
-    if not cid or not secret or placeholder(cid) or placeholder(secret):
+    if not cid or placeholder(cid):
         raise NotConfigured()
-    return cid, secret
+    return cid, "" if placeholder(secret) else secret
+
+
+def _with_secret(body, secret):
+    if secret:
+        body["client_secret"] = secret
+    return body
 
 
 def configured():
@@ -216,7 +224,7 @@ class Trakt(object):
         cid, secret = app_credentials()
         try:
             tok = self._request("POST", "/oauth/device/token",
-                                {"code": device_code, "client_id": cid, "client_secret": secret}, auth=False)
+                                _with_secret({"code": device_code, "client_id": cid}, secret), auth=False)
         except TraktError as exc:
             return {400: "pending", 404: "invalid", 409: "used", 410: "expired", 418: "denied",
                     429: "slow_down"}.get(exc.status) or _raise(exc)
@@ -227,9 +235,9 @@ class Trakt(object):
     def refresh(self):
         cid, secret = app_credentials()
         try:
-            tok = self._request("POST", "/oauth/token", {
-                "refresh_token": self.tokens.get("refresh_token"), "client_id": cid, "client_secret": secret,
-                "redirect_uri": REDIRECT, "grant_type": "refresh_token"}, auth=False)
+            tok = self._request("POST", "/oauth/token", _with_secret({
+                "refresh_token": self.tokens.get("refresh_token"), "client_id": cid,
+                "redirect_uri": REDIRECT, "grant_type": "refresh_token"}, secret), auth=False)
         except TraktError as exc:
             if exc.status in (400, 401):
                 self.tokens.clear()
@@ -251,7 +259,7 @@ class Trakt(object):
         token = self.tokens.get("access_token")
         if token:
             try:
-                self._request("POST", "/oauth/revoke", {"token": token, "client_id": cid, "client_secret": secret},
+                self._request("POST", "/oauth/revoke", _with_secret({"token": token, "client_id": cid}, secret),
                               auth=False)
             except TraktError as exc:
                 self.log("trakt: revoke failed: %s" % exc)
@@ -290,9 +298,9 @@ class Trakt(object):
     def list_items(self, user, list_id):
         """Items of a list. `user` may be '' for a list known by its Trakt id."""
         if user:
-            path = "/users/%s/lists/%s/items/movie,show" % (quote(str(user), safe=""), quote(str(list_id), safe=""))
+            path = "/users/%s/lists/%s/items" % (quote(str(user), safe=""), quote(str(list_id), safe=""))
         else:
-            path = "/lists/%s/items/movie,show" % quote(str(list_id), safe="")
+            path = "/lists/%s/items" % quote(str(list_id), safe="")
         rows = self.get_all(path, extended="full,images")
         return rows, _sort_of(self.last_headers, "rank", "asc")
 
@@ -341,6 +349,26 @@ def media_of(row):
         if row.get(k):
             return k, row[k]
     return None, None
+
+
+def collapse(rows):
+    """Films and shows of a list, each once. Seasons and episodes become
+    their show, at the place it first appears (a list of Loki episodes
+    shows Loki); people are left out."""
+    out, seen = [], set()
+    for r in rows:
+        if r.get("type") in ("season", "episode") and r.get("show"):
+            r = dict(r, type="show")
+        kind, media = media_of(r)
+        if not kind:
+            continue
+        ids = media.get("ids") or {}
+        key = (kind, ids.get("trakt") or ids.get("slug") or media.get("title"))
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(r)
+    return out
 
 
 def release_date(kind, media):

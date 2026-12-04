@@ -51,7 +51,10 @@ LIKED = [{"liked_at": "2026-01-01T00:00:00.000Z", "type": "list",
 LIST_ITEMS = {
     "11": [{"rank": 1, "type": "movie", "movie": movie("Multi Track Film", 2018, "2018-05-01", tmdb=900004)},
            {"rank": 2, "type": "movie", "movie": movie("Missing Classic", 1999, "1999-10-15", tmdb=555002)}],
-    "22": [{"rank": 1, "type": "show", "show": show("Sample Show", 2021, "", tmdb=900003)}],
+    "22": [{"rank": 1, "type": "episode", "episode": {"season": 1, "number": 2},
+            "show": show("Sample Show", 2021, "", tmdb=900003)},
+           {"rank": 2, "type": "season", "season": {"number": 1}, "show": show("Sample Show", 2021, "", tmdb=900003)},
+           {"rank": 3, "type": "person", "person": {"name": "Someone"}}],
 }
 
 
@@ -67,6 +70,7 @@ class State(object):
         self.expire_next = False     # answer the next authenticated call with 401
         self.sort = ("title", "asc")
         self.revoked = []
+        self.secret = CLIENT_SECRET  # None: an app without a secret (PKCE-era Trakt apps)
 
 
 STATE = State()
@@ -100,7 +104,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"device_code": "dev-1", "user_code": "ABCD1234",
                                     "verification_url": "https://trakt.tv/activate", "expires_in": 30, "interval": 1})
         if path == "/oauth/device/token":
-            if body.get("client_secret") != CLIENT_SECRET:
+            if body.get("client_secret") != STATE.secret:
                 return self._send(401)
             if STATE.polls_before_ok > 0:
                 STATE.polls_before_ok -= 1
@@ -108,7 +112,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"access_token": STATE.access, "refresh_token": STATE.refresh_token,
                                     "expires_in": 86400, "created_at": 1767225600 + 10 ** 9, "token_type": "bearer"})
         if path == "/oauth/token":
-            if body.get("refresh_token") != STATE.refresh_token or body.get("grant_type") != "refresh_token":
+            if body.get("refresh_token") != STATE.refresh_token or body.get("grant_type") != "refresh_token" \
+                    or body.get("client_secret") != STATE.secret:
                 return self._send(401)
             STATE.access, STATE.refresh_token = STATE.access + "x", STATE.refresh_token + "x"
             return self._send(200, {"access_token": STATE.access, "refresh_token": STATE.refresh_token,
@@ -152,7 +157,7 @@ class Handler(BaseHTTPRequestHandler):
                      if qs.get("query", "").lower() in l["list"]["name"].lower()]
             return self._send(200, found)
         for prefix in ("/users/tester/lists/", "/users/pal/lists/", "/lists/"):
-            if path.startswith(prefix) and path.endswith("/items/movie,show"):
+            if path.startswith(prefix) and path.endswith("/items"):
                 list_id = path[len(prefix):].split("/")[0]
                 list_id = {"weekend": "11", "friends-picks": "22"}.get(list_id, list_id)
                 if list_id not in LIST_ITEMS:

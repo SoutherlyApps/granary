@@ -352,7 +352,7 @@ def on_silo_entry(card, detail, silo):
 def show_rows(ctx, rows, sort, title, **page_params):
     """One page of a Trakt list."""
     from granary import agenda, router
-    rows = [r for r in trakt.sort_rows(rows, *sort) if trakt.media_of(r)[0]]
+    rows = trakt.sort_rows(trakt.collapse(rows), *sort)
     idx = library.load(ctx.client, ku.profile_dir(), ku.image_size(), log=ku.log)
     matched = []
     for r in rows:

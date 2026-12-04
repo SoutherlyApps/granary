@@ -65,9 +65,9 @@ Watched ticks, resume points and progress go back to Silo while you watch. The o
 
 ## Trakt
 
-Silo no longer connects to Trakt, so Granary signs in to Trakt itself: *Settings > Trakt > Sign in to Trakt...* shows a code to enter at trakt.tv/activate. The sign-in belongs to this Kodi, whichever Silo server or profile is in use.
+Silo no longer connects to Trakt, so Granary signs in to Trakt itself: *Settings > Trakt > Sign in to Trakt...* shows a code and the Trakt page to enter it on (auth.trakt.tv/activate). The sign-in belongs to this Kodi, whichever Silo server or profile is in use.
 
-*Trakt* in the main menu then has your **Watchlist**, **My lists**, **Liked lists** (other people's lists you liked), **Collection**, **Popular** and **Trending lists**, and **Search Trakt lists...** (by name, or paste a trakt.tv list link). Lists keep the order their owner chose on Trakt.
+*Trakt* in the main menu then has your **Watchlist**, **My lists**, **Liked lists** (other people's lists you liked), **Collection**, **Popular** and **Trending lists**, and **Search Trakt lists...** (by name, or paste a trakt.tv list link). Lists keep the order their owner chose on Trakt. Seasons and episodes on a list show as their series, once.
 
 Each title is looked up in your Silo library:
 
@@ -238,7 +238,7 @@ plugin.video.granary/        the add-on (what goes in the zip)
     trakt.py      Trakt client: device-code sign-in, token refresh, lists (no Kodi imports)
     library.py    the Silo library index Trakt lists are matched against (no Kodi imports)
     traktui.py    the Trakt menu, grey entries and Request on Silo
-    trakt_app.py  Granary's Trakt app client ID and secret (without it the Trakt menu is hidden)
+    trakt_app.py  Granary's Trakt app client ID (and secret, for older Trakt apps); without it the Trakt menu is hidden
 tests/                       unit tests + end-to-end tests against a real Silo server
 tools/build_repo.py          builds the Kodi repository in docs/ (GitHub Pages)
 tools/silo-test-server.sh    builds and starts a throwaway Silo server with sample media

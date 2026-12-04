@@ -87,6 +87,15 @@ class ListRows(unittest.TestCase):
         self.assertEqual(titles(trakt.sort_rows(rows, "released", "desc"))[0], "Future Film")
         self.assertEqual(len(trakt.sort_rows(rows, "something-new", "asc")), len(rows))
 
+    def test_collapse_seasons_and_episodes_into_their_show(self):
+        loki = {"title": "Loki", "ids": {"trakt": 1}}
+        rows = [{"type": "episode", "episode": {}, "show": loki}, {"type": "movie", "movie": {"title": "X", "ids": {"trakt": 2}}},
+                {"type": "season", "season": {}, "show": loki}, {"type": "show", "show": loki},
+                {"type": "person", "person": {}}]
+        out = trakt.collapse(rows)
+        self.assertEqual([(r["type"], trakt.media_of(r)[1]["title"]) for r in out], [("show", "Loki"), ("movie", "X")])
+        self.assertEqual(rows[0]["type"], "episode")          # the cached rows aren't changed
+
     def test_media_of_skips_seasons(self):
         self.assertEqual(trakt.media_of({"type": "season", "season": {}, "show": {"title": "x"}})[0], None)
         self.assertEqual(trakt.media_of({"type": "person", "person": {}})[0], None)
@@ -116,11 +125,18 @@ class Client(unittest.TestCase):
         self.assertEqual(self.tc.device_poll(start["device_code"]), "approved")
 
     def test_not_configured_without_credentials(self):
+        import types
         saved = os.environ.pop("GRANARY_TRAKT_CLIENT_ID")
+        real = sys.modules.get("granary.trakt_app")
+        sys.modules["granary.trakt_app"] = types.ModuleType("granary.trakt_app")   # a build without the file's values
         try:
             self.assertFalse(trakt.configured())
         finally:
             os.environ["GRANARY_TRAKT_CLIENT_ID"] = saved
+            if real:
+                sys.modules["granary.trakt_app"] = real
+            else:
+                sys.modules.pop("granary.trakt_app", None)
         self.assertTrue(trakt.configured())
         saved = os.environ["GRANARY_TRAKT_CLIENT_ID"]
         os.environ["GRANARY_TRAKT_CLIENT_ID"] = "your client id"
@@ -128,6 +144,21 @@ class Client(unittest.TestCase):
             self.assertFalse(trakt.configured())
         finally:
             os.environ["GRANARY_TRAKT_CLIENT_ID"] = saved
+
+    def test_app_without_a_secret(self):
+        saved = os.environ.pop("GRANARY_TRAKT_CLIENT_SECRET")
+        os.environ["GRANARY_TRAKT_CLIENT_SECRET"] = "your client secret"     # the README's example
+        fake_trakt.STATE.secret = None
+        try:
+            self.assertTrue(trakt.configured())
+            self.assertEqual(trakt.app_credentials()[1], "")
+            self.sign_in()
+            fake_trakt.STATE.expire_next = True
+            self.assertEqual(self.tc.my_lists()[0]["name"], "Weekend")      # refreshed without a secret
+            self.tc.sign_out()
+            self.assertEqual(fake_trakt.STATE.revoked, ["acc-1x"])
+        finally:
+            os.environ["GRANARY_TRAKT_CLIENT_SECRET"] = saved
 
     def test_device_sign_in_saves_tokens_and_user(self):
         self.sign_in()
@@ -171,7 +202,7 @@ class Client(unittest.TestCase):
     def test_list_items_by_user_and_by_id(self):
         self.sign_in()
         self.assertEqual(len(self.tc.list_items("tester", "weekend")[0]), 2)
-        self.assertEqual(len(self.tc.list_items("", "22")[0]), 1)
+        self.assertEqual(len(trakt.collapse(self.tc.list_items("", "22")[0])), 1)   # episode + season -> the show
         with self.assertRaises(trakt.TraktError) as cm:
             self.tc.list_items("", "404")
         self.assertEqual(cm.exception.status, 404)
