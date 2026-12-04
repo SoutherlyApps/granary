@@ -395,9 +395,14 @@ def watchlist(ctx):
 def search(ctx):
     query = ctx.p("q")
     if not query:
+        # Ask, then open the results under an address that holds the query:
+        # a refresh (after Mark as watched etc.) or coming back to the list
+        # then reloads the results instead of asking again.
         query = xbmcgui.Dialog().input("Search Silo")
-        if not query:
-            return xbmcplugin.endOfDirectory(ctx.handle, succeeded=False)
+        xbmcplugin.endOfDirectory(ctx.handle, succeeded=False)
+        if query:
+            xbmc.executebuiltin("Container.Update(%s)" % items.url(action="search", q=query))
+        return
     data = ctx.client.catalog(q=query, limit=ku.page_size(), image_size=ku.image_size())
     lst = [i for i in data.get("items") or [] if i.get("type") in items.SUPPORTED]
     entries = _entries(ctx, lst)

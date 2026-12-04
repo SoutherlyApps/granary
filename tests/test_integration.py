@@ -178,6 +178,30 @@ class GranaryEndToEnd(unittest.TestCase):
         run("search", q="sample")
         self.assertIn("Sample Film (2020)", labels())
         self.assertIn("Sample Show", labels())
+        # From the menu: the keyboard, then the results under an address
+        # with the query, so Mark as watched's refresh reloads them.
+        answer("sample")
+        del xbmc.BUILTINS[:]
+        run("search")
+        upd = [b for b in xbmc.BUILTINS if b.startswith("Container.Update(")]
+        self.assertEqual(len(upd), 1, xbmc.BUILTINS)
+        params = params_of(upd[0][len("Container.Update("):-1])
+        self.assertEqual(params, {"action": "search", "q": "sample"})
+        run(**params)
+        url, li, folder = find("Sample Film (2020)")
+        answer()
+        del xbmcgui.SHOWN[:]
+        run("watched", id=params_of(url)["id"], on="1")
+        self.assertIn("Container.Refresh", xbmc.BUILTINS)
+        run(**params)                                  # the refresh: no keyboard, same results
+        self.assertFalse([x for x in xbmcgui.SHOWN if x[0] == "input"])
+        self.assertIn("Sample Film (2020)", labels())
+        run("watched", id=params_of(url)["id"], on="0")
+        # Cancelling the keyboard opens nothing.
+        answer("")
+        del xbmc.BUILTINS[:]
+        run("search")
+        self.assertFalse([b for b in xbmc.BUILTINS if b.startswith("Container.Update(")])
         run("genres", type="movie")
         self.assertIn("Drama", labels())
         run("libraries")
@@ -725,6 +749,12 @@ class GranaryEndToEnd(unittest.TestCase):
         url, li, folder = find("S01E01")
         self.assertTrue(folder)
         self.assertEqual(params_of(url), {"action": "seasons", "id": "series-tvdb-900003"})
+        # The library details are there for the info panel, not just the date.
+        tag = li.getVideoInfoTag()
+        self.assertTrue(tag.streams["video"], "quality flags missing")
+        self.assertEqual(tag.data.get("tvshowtitle"), "Sample Show")
+        self.assertIn("S01E01", tag.data.get("title"))          # still the calendar's line
+        self.assertNotEqual(li.getProperty("IsPlayable"), "true")
         self.assertIn("start=2021-01-19", find("Later")[0])
         # The filter is remembered: My Watchlist is empty here.
         answer(3)

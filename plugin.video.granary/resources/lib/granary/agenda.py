@@ -104,9 +104,43 @@ def event_label(ev, today):
     return label
 
 
-def entry(ev, client, today):
+def details(client, events, workers=6):
+    """Full catalog details of the events' titles, by content id, fetched in
+    parallel: the calendar itself only sends a title, date and poster, and
+    these give the info panel its plot, studio, quality flags and so on.
+    Titles that can't be read (not in the library yet) are left out."""
+    ids = []
+    for ev in events:
+        cid = ev.get("content_id")
+        if cid and cid not in ids:
+            ids.append(cid)
+    if not ids:
+        return {}
+    try:
+        if client._expiring():
+            client.refresh()        # once, before the parallel requests
+    except Exception:  # noqa: BLE001
+        return {}
+    from concurrent.futures import ThreadPoolExecutor
+    size = ku.image_size()
+
+    def one(cid):
+        try:
+            return cid, client.item(cid, image_size=size)
+        except Exception:  # noqa: BLE001
+            return cid, None
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        return {cid: d for cid, d in pool.map(one, ids) if d}
+
+
+def entry(ev, client, today, detail=None):
     """(url, ListItem, is_folder) for one calendar event."""
     label = event_label(ev, today)
+    if detail:
+        built = _from_detail(ev, client, detail, label)
+        if built:
+            return built
     li = xbmcgui.ListItem(label, offscreen=True)
     tag = li.getVideoInfoTag()
     poster = client.absolute(ev.get("poster_url") or "")
@@ -144,11 +178,29 @@ def entry(ev, client, today):
     return items.url(action="seasons", id=series), li, True
 
 
-def safe_entry(ev, client, today):
+def _from_detail(ev, client, detail, label):
+    """The library item, as the Movies and TV lists show it, under the
+    calendar's label. A film plays; an episode opens its show."""
+    built = items.build(detail, client)
+    if not built:
+        return None
+    url, li, folder = built
+    li.setLabel(label)
+    li.getVideoInfoTag().setTitle(label)   # Kodi lists the title, not the label
+    if ev.get("type") == "movie" or detail.get("type") == "movie":
+        return url, li, folder
+    series = ev.get("series_id") or detail.get("series_id")
+    if not series:
+        return url, li, folder
+    li.setProperty("IsPlayable", "false")
+    return items.url(action="seasons", id=series), li, True
+
+
+def safe_entry(ev, client, today, detail=None):
     """entry(), or a plain line when an event has a shape Granary doesn't
     expect: one odd event must not take the whole calendar down."""
     try:
-        return entry(ev, client, today)
+        return entry(ev, client, today, detail)
     except Exception:  # noqa: BLE001
         ku.log("calendar event skipped: %r\n%s" % (ev, traceback.format_exc()), xbmc.LOGWARNING)
         title = ev.get("title") if isinstance(ev, dict) else None
@@ -166,7 +218,7 @@ def listing(client, start=None):
     last = first + datetime.timedelta(days=DAYS - 1)
     label, key = current_filter()
     data = client.calendar(first.isoformat(), last.isoformat(), key, timezone_name())
-    out = []
+    events = []
     for day in (data.get("events") if isinstance(data, dict) else None) or []:
         if not isinstance(day, dict):
             continue
@@ -175,5 +227,11 @@ def listing(client, start=None):
                 continue
             if not ev.get("local_air_date"):
                 ev["local_air_date"] = day.get("date")
-            out.append(safe_entry(ev, client, today))
+            events.append(ev)
+    try:
+        info = details(client, events)
+    except Exception as exc:  # noqa: BLE001
+        ku.log("calendar details: %s" % exc)
+        info = {}
+    out = [safe_entry(ev, client, today, info.get(ev.get("content_id"))) for ev in events]
     return out, first, last, label
