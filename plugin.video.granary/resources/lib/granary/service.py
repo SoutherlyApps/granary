@@ -38,6 +38,10 @@ class Session(object):
         # Kodi applies its own resume seek just after playback starts, so
         # check the position a few seconds later.
         self.check_start_at = time.time() + START_CHECK_DELAY if self.expected_start >= 5 else None
+        self.file_id = pending.get("file_id")
+        self.media_type = pending.get("media_type") or ""
+        self.series_title = pending.get("series_title") or ""
+        self.skip = None          # skipper.Controller once playback starts
         self.url = pending.get("url")
         self.headers = pending.get("headers") or {}
         self.started = time.time()
@@ -146,7 +150,20 @@ class GranaryPlayer(xbmc.Player):
             elif exc.status == 404:
                 self.session = None
 
+    def play_next(self, url, ended=False):
+        """Up Next: close this episode's session, then play the next one."""
+        self.finish(ended=ended)
+        xbmc.executebuiltin("PlayMedia(%s)" % url)
+
+    def watch_skips(self):
+        s = self.session
+        if s and s.skip:
+            s.skip.tick(self)
+
     def finish(self, ended=False):
+        s0 = self.session
+        if s0 is not None and s0.skip:
+            s0.skip.close()
         with self.lock:
             s = self.session
             self.session = None
@@ -270,6 +287,10 @@ class GranaryPlayer(xbmc.Player):
             self.finish()
         self.session = Session(pending)
         ku.log("tracking session %s" % self.session.id)
+        if not self.session.local and self.session.media_type in ("movie", "episode"):
+            from granary import skipper
+            self.session.skip = skipper.Controller(self.session)
+            self.session.skip.load(self._client())
         self.apply_tracks(self.session)
         self.report(force=True)
 
@@ -291,6 +312,10 @@ class GranaryPlayer(xbmc.Player):
         self.finish()
 
     def onPlayBackEnded(self):
+        s = self.session
+        nxt = s.skip if s and s.skip else None
+        if nxt and nxt.ended(self):
+            return   # the episode ended while Up Next was counting down: went straight on
         self.finish(ended=True)
 
     def onPlayBackError(self):
@@ -321,6 +346,10 @@ def run():
                 with player.lock:
                     player.sample()
                     player.watch_buffering()
+                try:
+                    player.watch_skips()
+                except Exception as exc:  # noqa: BLE001 - never stop the service
+                    ku.log("skip/up next: %s" % exc)
                 player.report()
         if monitor.waitForAbort(1):
             break

@@ -270,7 +270,9 @@ def stop_orphan(client):
         ku.log("could not close unused session: %s" % exc)
 
 
-def play(handle, content_id, ask=False, start=None, kodi_resume=None):
+def play(handle, content_id, ask=False, start=None, kodi_resume=None, auto=False):
+    """auto: started by Up Next, so no questions: the usual edition, the best
+    version, the profile's audio and subtitles, resuming if already begun."""
     client = ku.client()
     stop_orphan(client)
     try:
@@ -289,22 +291,28 @@ def play(handle, content_id, ask=False, start=None, kodi_resume=None):
     if not eds:
         return _fail(handle, "No playable file for this item")
 
-    edition = choose_edition(detail, eds, ask or ku.setting_int("edition_mode", 0) == 0)
+    if auto:
+        ask = False
+    edition = choose_edition(detail, eds, not auto and (ask or ku.setting_int("edition_mode", 0) == 0))
     if edition is None:
         return _fail(handle)
     max_res = ku.max_resolution()
-    version = choose_file(detail, edition, ask or ku.setting_int("version_mode", 0) == 0, max_res)
+    version = choose_file(detail, edition, not auto and (ask or ku.setting_int("version_mode", 0) == 0), max_res)
     if version is None:
         return _fail(handle)
 
     audio_choice = sub_choice = None
-    ask_audio = ask or ku.setting_int("audio_mode", 0) == 1
-    ask_subs = ask or ku.setting_int("subtitle_mode", 0) == 1
+    ask_audio = not auto and (ask or ku.setting_int("audio_mode", 0) == 1)
+    ask_subs = not auto and (ask or ku.setting_int("subtitle_mode", 0) == 1)
     if ask_audio or ask_subs:
         audio_choice, sub_choice, cancelled = choose_tracks(version, detail, ask_audio, ask_subs)
         if cancelled:
             return _fail(handle)
 
+    if auto and start is None:
+        ud = detail.get("user_data") or {}
+        in_progress = ud.get("is_in_progress") and float(ud.get("position_seconds") or 0) >= 10
+        start = float(ud.get("position_seconds") or 0) if in_progress else 0.0
     position = resume_position(detail, start, kodi_resume)
     if position is None:
         return _fail(handle)
@@ -401,6 +409,9 @@ def play(handle, content_id, ask=False, start=None, kodi_resume=None):
         "added_subtitles": len(plan["subtitles"]),
         "delivery": plan["delivery"],
         "headers": plan.get("headers") or {},
+        "file_id": version.get("file_id"),
+        "media_type": detail.get("type"),
+        "series_title": detail.get("series_title") or "",
     })
     if handle >= 0:
         xbmcplugin.setResolvedUrl(handle, True, li)

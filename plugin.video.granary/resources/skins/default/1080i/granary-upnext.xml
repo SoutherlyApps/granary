@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Up Next: the next episode with a countdown, bottom right. -->
+<window>
+    <defaultcontrol always="true">3013</defaultcontrol>
+    <zorder>1</zorder>
+    <animation type="WindowOpen" reversible="false">
+        <effect type="slide" start="0,60" end="0,0" time="250" tween="cubic" easing="out"/>
+        <effect type="fade" start="0" end="100" time="250"/>
+    </animation>
+    <animation type="WindowClose" reversible="false">
+        <effect type="fade" start="100" end="0" time="200"/>
+    </animation>
+    <controls>
+        <control type="group">
+            <right>60</right>
+            <bottom>60</bottom>
+            <width>900</width>
+            <height>300</height>
+            <control type="image">
+                <width>900</width>
+                <height>300</height>
+                <texture colordiffuse="E61A1410">granary-white.png</texture>
+            </control>
+            <control type="image" id="3011">
+                <left>24</left>
+                <top>24</top>
+                <width>336</width>
+                <height>189</height>
+                <aspectratio>scale</aspectratio>
+            </control>
+            <control type="label" id="3015">
+                <left>384</left>
+                <top>22</top>
+                <width>492</width>
+                <height>36</height>
+                <font>font12</font>
+                <textcolor>FFE0B060</textcolor>
+                <label>UP NEXT</label>
+            </control>
+            <control type="label" id="3010">
+                <left>384</left>
+                <top>60</top>
+                <width>492</width>
+                <height>40</height>
+                <font>font13</font>
+                <textcolor>FFF2E6CC</textcolor>
+                <scroll>true</scroll>
+            </control>
+            <control type="label" id="3016">
+                <left>384</left>
+                <top>102</top>
+                <width>492</width>
+                <height>36</height>
+                <font>font12</font>
+                <textcolor>FFB8B0A0</textcolor>
+                <scroll>true</scroll>
+            </control>
+            <control type="label" id="3017">
+                <left>384</left>
+                <top>146</top>
+                <width>492</width>
+                <height>36</height>
+                <font>font12</font>
+                <textcolor>FFB8B0A0</textcolor>
+            </control>
+            <control type="progress" id="3012">
+                <left>24</left>
+                <top>226</top>
+                <width>336</width>
+                <height>10</height>
+                <texturebg colordiffuse="40F2E6CC">granary-white.png</texturebg>
+                <midtexture colordiffuse="FFE0B060">granary-white.png</midtexture>
+            </control>
+            <control type="button" id="3013">
+                <left>384</left>
+                <top>212</top>
+                <width>240</width>
+                <height>64</height>
+                <label>Play now</label>
+                <font>font12</font>
+                <align>center</align>
+                <aligny>center</aligny>
+                <textcolor>FFF2E6CC</textcolor>
+                <focusedcolor>FF1A1410</focusedcolor>
+                <texturefocus colordiffuse="FFF2E6CC">granary-white.png</texturefocus>
+                <texturenofocus colordiffuse="40F2E6CC">granary-white.png</texturenofocus>
+                <onright>3014</onright>
+                <onleft>noop</onleft>
+                <onup>noop</onup>
+                <ondown>noop</ondown>
+            </control>
+            <control type="button" id="3014">
+                <left>640</left>
+                <top>212</top>
+                <width>236</width>
+                <height>64</height>
+                <label>Cancel</label>
+                <font>font12</font>
+                <align>center</align>
+                <aligny>center</aligny>
+                <textcolor>FFF2E6CC</textcolor>
+                <focusedcolor>FF1A1410</focusedcolor>
+                <texturefocus colordiffuse="FFF2E6CC">granary-white.png</texturefocus>
+                <texturenofocus colordiffuse="40F2E6CC">granary-white.png</texturenofocus>
+                <onleft>3013</onleft>
+                <onright>noop</onright>
+                <onup>noop</onup>
+                <ondown>noop</ondown>
+            </control>
+        </control>
+    </controls>
+</window>

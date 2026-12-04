@@ -274,6 +274,70 @@ msgctxt "#30242"
 msgid "Where downloaded films and episodes are saved: internal storage, a USB drive or a network share. Asked the first time you download."
 msgstr ""
 
+msgctxt "#30250"
+msgid "Skip and Up Next"
+msgstr ""
+
+msgctxt "#30251"
+msgid "Intro and recap"
+msgstr ""
+
+msgctxt "#30252"
+msgid "When Silo knows where a film's or episode's intro or recap is: show a Skip button, skip it automatically, or do nothing."
+msgstr ""
+
+msgctxt "#30253"
+msgid "Credits"
+msgstr ""
+
+msgctxt "#30254"
+msgid "When Silo knows where the end credits start: show a Skip credits button, skip them automatically, or do nothing. For series with Up Next on, the Up Next card appears instead."
+msgstr ""
+
+msgctxt "#30255"
+msgid "Show a Skip button"
+msgstr ""
+
+msgctxt "#30256"
+msgid "Skip automatically"
+msgstr ""
+
+msgctxt "#30257"
+msgid "Off"
+msgstr ""
+
+msgctxt "#30258"
+msgid "Up Next for series"
+msgstr ""
+
+msgctxt "#30259"
+msgid "Near the end of an episode, show the next one with a countdown, then play it. Starts at the credits when Silo knows where they are."
+msgstr ""
+
+msgctxt "#30260"
+msgid "Up Next countdown"
+msgstr ""
+
+msgctxt "#30261"
+msgid "How long the Up Next card counts down before the next episode starts."
+msgstr ""
+
+msgctxt "#30262"
+msgid "10 seconds"
+msgstr ""
+
+msgctxt "#30263"
+msgid "15 seconds"
+msgstr ""
+
+msgctxt "#30264"
+msgid "20 seconds"
+msgstr ""
+
+msgctxt "#30265"
+msgid "30 seconds"
+msgstr ""
+
 msgctxt "#30320"
 msgid "Date added (newest first)"
 msgstr ""

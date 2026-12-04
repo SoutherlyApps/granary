@@ -106,6 +106,21 @@ The Watchlist and Favorites order is remembered. It's also under **Settings → 
 - **Server conversion as a fallback.** When the original can't be sent as is, Silo converts it and Granary plays that HLS stream instead. Causes include: above *Maximum resolution*, an admin bitrate limit, remote access caps, or AV1 (the 2019 Shield has no AV1 decoder).
 - **External subtitles** (`.srt`/`.ass` files next to the video on the server) are added to the subtitle list automatically.
 
+## Skip intro, Skip credits and Up Next
+
+When Silo knows where a film's or episode's intro, recap or end credits are (its markers, from TheIntroDB or Silo's own detection), Granary shows a **Skip intro** / **Skip recap** / **Skip credits** button in the corner while that part plays. Press OK to jump past it, or Back to dismiss it.
+
+**Up Next** (series): near the end of an episode, a card shows the next episode with a countdown, then plays it. It appears when the end credits start, if Silo knows where they are; otherwise in the last seconds of the episode. *Play now* starts it straight away, *Cancel* stays on the current episode. The countdown pauses while you pause. After an episode's last one, Up Next goes on to the next season. Moving on counts the episode as watched. The next episode starts with no questions: your usual edition, the best version, your profile's audio and subtitles, resuming if you'd started it.
+
+**Settings → Playback → Skip and Up Next**:
+
+| Setting | Choices | Default |
+|---|---|---|
+| Intro and recap | Show a Skip button / Skip automatically / Off | Show a Skip button |
+| Credits | Show a Skip button / Skip automatically / Off (on series with Up Next on, the Up Next card replaces the button) | Show a Skip button |
+| Up Next for series | on / off | on |
+| Up Next countdown (advanced) | 10 / 15 / 20 / 30 seconds | 15 |
+
 ## Saved servers
 
 **Settings → Server → Saved servers...** (and **Switch server** in the main menu once there are two or more) keeps several Silo addresses, each with its own sign-in, and switches between them like profiles, without signing in again.
@@ -181,7 +196,7 @@ Behind it is a small web service on Vercel (`relay/`, at https://granary-report.
 
 - Music, audiobooks, ebooks, manga, live TV, Watch Together.
 - Downloading a whole season at once.
-- Skip intro/credits markers and trickplay thumbnails.
+- Trickplay (seek preview) thumbnails.
 - Watchlist entries for titles that aren't in your library (Silo keeps these separately, by TMDB id).
 - Multi-part movies (CD1/CD2): only the first part plays.
 

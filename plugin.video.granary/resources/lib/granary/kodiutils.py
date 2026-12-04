@@ -12,6 +12,7 @@ from granary.api import SiloClient, State
 
 ADDON_ID = "plugin.video.granary"
 ADDON = xbmcaddon.Addon(ADDON_ID)
+ADDON_PATH = ADDON.getAddonInfo("path")
 NAME = "Granary"
 HOME = xbmcgui.Window(10000)
 PENDING_PROP = "granary.pending_playback"

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Skip intro / recap / credits: one button over the video, bottom right. -->
+<window>
+    <defaultcontrol always="true">3001</defaultcontrol>
+    <zorder>1</zorder>
+    <animation type="WindowOpen" reversible="false">
+        <effect type="fade" start="0" end="100" time="200"/>
+    </animation>
+    <animation type="WindowClose" reversible="false">
+        <effect type="fade" start="100" end="0" time="200"/>
+    </animation>
+    <controls>
+        <control type="button" id="3001">
+            <right>80</right>
+            <bottom>140</bottom>
+            <width>340</width>
+            <height>84</height>
+            <label>Skip</label>
+            <font>font13</font>
+            <align>center</align>
+            <aligny>center</aligny>
+            <textcolor>FF1A1410</textcolor>
+            <focusedcolor>FF1A1410</focusedcolor>
+            <texturefocus colordiffuse="FFF2E6CC">granary-white.png</texturefocus>
+            <texturenofocus colordiffuse="CCF2E6CC">granary-white.png</texturenofocus>
+            <onup>noop</onup>
+            <ondown>noop</ondown>
+            <onleft>noop</onleft>
+            <onright>noop</onright>
+        </control>
+    </controls>
+</window>

@@ -112,6 +112,53 @@
                     <control type="toggle"/>
                 </setting>
             </group>
+            <group id="4" label="30250">
+                <setting id="skip_intro" type="integer" label="30251" help="30252">
+                    <level>0</level>
+                    <default>0</default>
+                    <constraints>
+                        <options>
+                            <option label="30255">0</option>
+                            <option label="30256">1</option>
+                            <option label="30257">2</option>
+                        </options>
+                    </constraints>
+                    <control type="list" format="string"/>
+                </setting>
+                <setting id="skip_credits" type="integer" label="30253" help="30254">
+                    <level>0</level>
+                    <default>0</default>
+                    <constraints>
+                        <options>
+                            <option label="30255">0</option>
+                            <option label="30256">1</option>
+                            <option label="30257">2</option>
+                        </options>
+                    </constraints>
+                    <control type="list" format="string"/>
+                </setting>
+                <setting id="up_next" type="boolean" label="30258" help="30259">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="up_next_seconds" type="integer" label="30260" help="30261">
+                    <level>1</level>
+                    <default>15</default>
+                    <constraints>
+                        <options>
+                            <option label="30262">10</option>
+                            <option label="30263">15</option>
+                            <option label="30264">20</option>
+                            <option label="30265">30</option>
+                        </options>
+                    </constraints>
+                    <dependencies>
+                        <dependency type="enable" setting="up_next">true</dependency>
+                    </dependencies>
+                    <control type="list" format="string"/>
+                </setting>
+            </group>
             <group id="3" label="30240">
                 <setting id="download_path" type="path" label="30241" help="30242">
                     <level>0</level>

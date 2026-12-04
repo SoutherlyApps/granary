@@ -174,3 +174,41 @@ class WindowDialog(object):
 
     def close(self):
         self.shown = False
+
+
+class _XMLControl(_Control):
+    def setImage(self, path, useCache=True):
+        self.image = path
+
+    def setPercent(self, pct):
+        self.percent = pct
+
+
+OPEN_DIALOGS = []   # WindowXMLDialogs currently shown, for tests to inspect
+
+
+class WindowXMLDialog(object):
+    def __init__(self, xml_file, path="", skin="default", res="720p", *args, **kwargs):
+        self.xml_file = xml_file
+        self.controls = {}
+        self.focus = None
+
+    def getControl(self, cid):
+        return self.controls.setdefault(cid, _XMLControl())
+
+    def setFocusId(self, cid):
+        self.focus = cid
+
+    def show(self):
+        OPEN_DIALOGS.append(self)
+        self.onInit()
+
+    def doModal(self):
+        self.show()
+
+    def close(self):
+        if self in OPEN_DIALOGS:
+            OPEN_DIALOGS.remove(self)
+
+    def onInit(self):
+        pass

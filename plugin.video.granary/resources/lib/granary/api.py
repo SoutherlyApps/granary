@@ -353,6 +353,10 @@ class SiloClient(object):
     def item(self, content_id, image_size="large"):
         return self.get("/catalog/items/%s" % q(content_id), image_size=image_size)
 
+    def watch(self, content_id, file_id=None):
+        """Watch detail: file versions with their marker_segments."""
+        return self.get("/watch/%s" % q(content_id), file_id=file_id, image_size="medium") or {}
+
     def seasons(self, series_id, image_size="medium"):
         return (self.get("/catalog/series/%s/seasons" % q(series_id), image_size=image_size) or {}).get("items", [])
 

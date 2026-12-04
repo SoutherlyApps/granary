@@ -851,6 +851,135 @@ class GranaryEndToEnd(unittest.TestCase):
             data["sessions"].pop("url:" + other, None)
             servers.save(data)
 
+    def _start_episode(self, cid, **params):
+        from granary import service as svc
+        answer()
+        run("play", id=cid, start="0", **params)
+        ok, li = xbmcplugin.RESOLVED[-1]
+        self.assertTrue(ok)
+        player = svc.GranaryPlayer()
+        xbmc.Player.file, xbmc.Player.playing, xbmc.Player.position = li.path, True, 1.0
+        xbmc.Player.TOTAL = 20.0
+        player.onAVStarted()
+        skip = player.session.skip
+        for _ in range(100):
+            if skip.loaded:
+                break
+            time.sleep(0.05)
+        self.assertTrue(skip.loaded)
+        return player, skip
+
+    def _tick(self, player, pos):
+        xbmc.Player.position = pos
+        player.sample()
+        player.watch_skips()
+
+    def test_47_skip_intro_and_up_next(self):
+        ep1, ep2 = "episode-tvdb-900003-1-1", "episode-tvdb-900003-1-2"
+        file_id = admin_call("GET", "/catalog/items/" + ep1, token=self.token,
+                             profile=self.profile)["versions"][0]["file_id"]
+        admin_call("PUT", "/markers/files/%s" % file_id, {"intro": {"start_seconds": 0, "end_seconds": 6}},
+                   token=self.token, profile=self.profile)
+        saved = {k: xbmcaddon.SETTINGS.get(k) for k in ("skip_intro", "skip_credits", "up_next", "up_next_seconds")}
+        xbmcaddon.SETTINGS.update(skip_intro="0", skip_credits="0", up_next="true", up_next_seconds="10")
+        try:
+            # Button mode: "Skip intro" appears inside the intro and seeks past it.
+            player, skip = self._start_episode(ep1)
+            self.assertEqual([(m["kind"], m["end"]) for m in skip.segments], [("intro", 6.0)])
+            self.assertEqual(skip.next_ep["content_id"], ep2)
+            self._tick(player, 2.0)
+            self.assertEqual(len(xbmcgui.OPEN_DIALOGS), 1)
+            dlg = xbmcgui.OPEN_DIALOGS[0]
+            self.assertEqual(dlg.getControl(3001).label, "Skip intro")
+            del xbmc.Player.CALLS[:]
+            dlg.onClick(3001)
+            self._tick(player, 2.5)
+            self.assertIn(("seekTime", 6.0), xbmc.Player.CALLS)
+            self.assertEqual(xbmcgui.OPEN_DIALOGS, [])
+            self._tick(player, 3.0)                       # not offered again
+            self.assertEqual(xbmcgui.OPEN_DIALOGS, [])
+
+            # Up Next: 10 s before the end the card counts down; Play now goes on.
+            self._tick(player, 9.0)
+            self.assertEqual(xbmcgui.OPEN_DIALOGS, [])
+            self._tick(player, 10.5)
+            card = xbmcgui.OPEN_DIALOGS[-1]
+            self.assertEqual(card.xml_file, "granary-upnext.xml")
+            self.assertEqual(card.getControl(3016).label, "S01E02 · Episode 2 of Season 1")
+            self.assertTrue(card.getControl(3017).label.startswith("Starts in"))
+            del xbmc.BUILTINS[:]
+            card.onClick(3013)
+            self._tick(player, 11.0)
+            self.assertIsNone(player.session)              # this episode's session closed
+            d = admin_call("GET", "/catalog/items/" + ep1, token=self.token, profile=self.profile)
+            self.assertTrue((d.get("user_data") or {}).get("played"), d.get("user_data"))   # counted as watched
+            self.assertTrue(any("PlayMedia(plugin://plugin.video.granary/?action=play&auto=1&id=" + ep2 in b
+                                for b in xbmc.BUILTINS), xbmc.BUILTINS)
+
+            # The next episode starts with no questions asked.
+            answer()
+            run("play", id=ep2, auto="1")
+            self.assertTrue(xbmcplugin.RESOLVED[-1][0])
+            self.assertFalse([x for x in xbmcgui.SHOWN if x[0] in ("select", "contextmenu")], xbmcgui.SHOWN)
+            discard_pending()
+
+            # Automatic mode skips without a button; Cancel on Up Next stays on the episode.
+            xbmcaddon.SETTINGS["skip_intro"] = "1"
+            player, skip = self._start_episode(ep1)
+            del xbmc.Player.CALLS[:]
+            self._tick(player, 2.0)
+            self.assertIn(("seekTime", 6.0), xbmc.Player.CALLS)
+            self.assertEqual(xbmcgui.OPEN_DIALOGS, [])
+            self._tick(player, 12.0)
+            card = xbmcgui.OPEN_DIALOGS[-1]
+            # The countdown runs on playback time: ten paused seconds don't count.
+            player.session.paused = True
+            skip.upnext_last -= 10
+            player.watch_skips()
+            player.session.paused = False
+            skip.upnext_last -= 0.5
+            self._tick(player, 12.5)
+            self.assertLess(skip.upnext_elapsed, 2.5)
+            self.assertIn(card, xbmcgui.OPEN_DIALOGS)
+            card.onClick(3014)
+            del xbmc.BUILTINS[:]
+            self._tick(player, 13.0)
+            self._tick(player, 19.0)
+            self.assertFalse(any(b.startswith("PlayMedia") for b in xbmc.BUILTINS))
+            self.assertIsNotNone(player.session)
+
+            # Credits on a film: a Skip credits button that goes to the end.
+            skip.is_episode, skip.next_ep = False, None
+            skip.segments = [{"kind": "credits", "start": 14.0, "end": 20.0}]
+            xbmc.Player.playing = True
+            self._tick(player, 15.0)
+            dlg = xbmcgui.OPEN_DIALOGS[-1]
+            self.assertEqual(dlg.getControl(3001).label, "Skip credits")
+            del xbmc.Player.CALLS[:]
+            dlg.onClick(3001)
+            self._tick(player, 15.5)
+            self.assertIn(("seekTime", 18.0), xbmc.Player.CALLS)
+            xbmc.Player.playing = False
+            player.onPlayBackStopped()
+
+            # Off: nothing is looked up or shown.
+            xbmcaddon.SETTINGS.update(skip_intro="2", skip_credits="2", up_next="false")
+            player, skip = self._start_episode(ep1)
+            self.assertEqual(skip.segments, [])
+            self._tick(player, 2.0)
+            self._tick(player, 15.0)
+            self.assertEqual(xbmcgui.OPEN_DIALOGS, [])
+            xbmc.Player.playing = False
+            player.onPlayBackStopped()
+        finally:
+            xbmcaddon.SETTINGS.update({k: v for k, v in saved.items() if v is not None})
+            for k, v in saved.items():
+                if v is None:
+                    xbmcaddon.SETTINGS.pop(k, None)
+            admin_call("PUT", "/markers/files/%s" % file_id, {"intro": None}, token=self.token, profile=self.profile)
+            del xbmcgui.OPEN_DIALOGS[:]
+            xbmc.Player.playing = False
+
     # ------------------------------------------------------------ downloads
     def _downloads_on(self):
         from granary import downloads

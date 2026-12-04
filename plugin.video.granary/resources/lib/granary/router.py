@@ -502,7 +502,7 @@ def play_download(ctx):
 def play(ctx):
     from granary import player
     player.play(ctx.handle, ctx.p("id"), ask=ctx.p("ask") == "1", start=ctx.p("start"),
-                kodi_resume=ctx.kodi_resume)
+                kodi_resume=ctx.kodi_resume, auto=ctx.p("auto") == "1")
 
 
 ROUTES = {
