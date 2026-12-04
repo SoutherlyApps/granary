@@ -14,6 +14,11 @@
                     <data>RunPlugin(plugin://plugin.video.granary/?action=login)</data>
                     <control type="button" format="action"><close>true</close></control>
                 </setting>
+                <setting id="servers" type="action" label="30110" help="30111">
+                    <level>0</level>
+                    <data>RunPlugin(plugin://plugin.video.granary/?action=server)</data>
+                    <control type="button" format="action"><close>true</close></control>
+                </setting>
                 <setting id="switchprofile" type="action" label="30104">
                     <level>0</level>
                     <data>RunPlugin(plugin://plugin.video.granary/?action=profile)</data>

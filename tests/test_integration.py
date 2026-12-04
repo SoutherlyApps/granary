@@ -780,6 +780,77 @@ class GranaryEndToEnd(unittest.TestCase):
         finally:
             api.SiloClient.calendar = real
 
+    def test_45_saved_servers(self):
+        """A second address of the same server shares the sign-in; switching
+        needs no new sign-in; speeds are compared; switching back works."""
+        from granary import servers
+        first = ku.state().get("server_url")
+        second = first.replace("localhost", "127.0.0.1")
+        self.assertNotEqual(first, second)
+        try:
+            run()
+            self.assertFalse(any(lbl.startswith("Switch server") for lbl in labels()))
+            # Servers dialog: "Add a server..." comes after the one saved server.
+            answer(1, second, "Second", True, True)
+            run("server")
+            st = ku.state()
+            self.assertEqual(st.get("server_url"), second)
+            self.assertEqual(xbmcaddon.SETTINGS["server_url"], second)
+            self.assertTrue(st.signed_in)
+            self.assertTrue(any("same Silo server" in str(x[1]) for x in xbmcgui.SHOWN if x[0] == "yesno"))
+            data = servers.load()
+            self.assertEqual([s["key"] for s in data["servers"]][0], data["servers"][1]["key"])
+            self.assertTrue(data["servers"][1]["key"].startswith("id:"))
+            run()
+            self.assertIn("Switch server (Second)", labels())
+            run("watchlist")   # signed in through the second address
+            # Compare speeds: third extra row after two servers.
+            answer(3)
+            run("server")
+            view = [x[1] for x in xbmcgui.SHOWN if x[0] == "textviewer"]
+            self.assertTrue(view, xbmcgui.SHOWN)
+            self.assertEqual(view[0][1].count("Mbit/s"), 2, view[0][1])
+            self.assertTrue(any("speed test: server Second" in m for _, m in xbmc.LOGS))
+            # Back to the first address.
+            answer(0)
+            run("server")
+            self.assertEqual(ku.state().get("server_url"), first)
+            self.assertTrue(ku.state().signed_in)
+            run("watchlist")
+        finally:
+            st = ku.state()
+            if st.get("server_url") != first:
+                servers.switch_to(first)
+            data = servers.load()
+            data["servers"] = [s for s in data["servers"] if s["url"] != second]
+            save_key = data["servers"][0]["key"] if data["servers"] else None
+            if save_key:
+                data["servers"][0]["key"] = "url:" + first
+                data["sessions"]["url:" + first] = data["sessions"].pop(save_key, {})
+            servers.save(data)
+            xbmcaddon.SETTINGS["server_url"] = first
+
+    def test_46_address_changed_in_settings_keeps_sign_in(self):
+        from granary import servers
+        first = ku.state().get("server_url")
+        other = first.replace("localhost", "127.0.0.1")
+        try:
+            xbmcaddon.SETTINGS["server_url"] = other
+            client = ku.client()
+            self.assertEqual(client.state.get("server_url"), other)
+            self.assertFalse(client.state.signed_in)    # a new address signs in on its own
+            xbmcaddon.SETTINGS["server_url"] = first
+            client = ku.client()
+            self.assertTrue(client.state.signed_in)     # the old sign-in came back
+            run("watchlist")
+        finally:
+            xbmcaddon.SETTINGS["server_url"] = first
+            ku.client()
+            data = servers.load()
+            data["servers"] = [s for s in data["servers"] if s["url"] != other]
+            data["sessions"].pop("url:" + other, None)
+            servers.save(data)
+
     # ------------------------------------------------------------ downloads
     def _downloads_on(self):
         from granary import downloads

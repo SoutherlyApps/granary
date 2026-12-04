@@ -124,8 +124,19 @@ def client(st=None):
         url = normalise_server_url(url)
         if url != st.get("server_url"):
             if st.get("server_url"):
-                # The server changed: the old tokens belong to the old one.
+                # The address was changed in Settings: keep the old server's
+                # sign-in in the saved servers, and use the new one's if saved.
+                from granary import servers
+                try:
+                    servers.sync_current()
+                    data = servers.load()
+                    entry = servers.find(data, url)
+                    saved = data["sessions"].get(entry["key"]) if entry else None
+                except Exception:  # noqa: BLE001
+                    saved = None
                 st.clear_session()
+                if saved:
+                    st.data.update(saved)
             st.update(server_url=url)
     return SiloClient(st, verify_ssl=setting_bool("verify_ssl"), log=debug, device_name=device_name())
 

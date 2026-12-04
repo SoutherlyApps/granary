@@ -84,6 +84,9 @@ class Dialog(object):
         SHOWN.append(("ok", message))
         return True
 
+    def textviewer(self, heading, text, usemono=False):
+        SHOWN.append(("textviewer", (heading, text)))
+
     def notification(self, heading, message, icon=None, time=0, sound=True):
         NOTIFICATIONS.append((icon, message))
 

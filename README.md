@@ -106,6 +106,16 @@ The Watchlist and Favorites order is remembered. It's also under **Settings → 
 - **Server conversion as a fallback.** When the original can't be sent as is, Silo converts it and Granary plays that HLS stream instead. Causes include: above *Maximum resolution*, an admin bitrate limit, remote access caps, or AV1 (the 2019 Shield has no AV1 decoder).
 - **External subtitles** (`.srt`/`.ass` files next to the video on the server) are added to the subtitle list automatically.
 
+## Saved servers
+
+**Settings → Server → Saved servers...** (and **Switch server** in the main menu once there are two or more) keeps several Silo addresses, each with its own sign-in, and switches between them like profiles, without signing in again.
+
+- *Add a server...* asks for the address and a name. If it's another address of the server you're on (for example a home address and a public one), Granary recognises it and offers to use the same sign-in for both.
+- *Compare speeds...* runs Silo's speed test against each saved server (10 MB each) and shows the speed and response time. Results also go to the log. Speeds change with the time of day, so test at the times you usually watch.
+- *Rename or remove...* tidies the list.
+
+Changing the address directly under Settings works too: the old server's sign-in is kept, and coming back to it needs no new sign-in. Each playback's `stream source:` log line names the server it used.
+
 ## Downloads
 
 Choose *Download...* in a film's or episode's menu. Granary asks for the version, then the quality (only when the server is allowed to convert), and the first time, a folder: internal storage, a USB drive or a network share. Change it under **Settings → Playback → Downloads**.
@@ -123,7 +133,7 @@ Leave room on the Shield: a 4K original can be 50 GB or more.
 
 | Section | Setting | Default |
 |---|---|---|
-| Server | Silo server address, Sign in, Switch profile, Sign out | |
+| Server | Silo server address, Saved servers, Sign in, Switch profile, Sign out | |
 | Server (expert) | Verify HTTPS certificates | on |
 | Playback | Edition: ask / last watched | ask when there's more than one |
 | | Version: ask / best quality | ask when there's more than one |

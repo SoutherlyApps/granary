@@ -42,6 +42,14 @@ msgctxt "#30107"
 msgid "Turn off only for a server with a self-signed certificate on your home network."
 msgstr ""
 
+msgctxt "#30110"
+msgid "Saved servers..."
+msgstr ""
+
+msgctxt "#30111"
+msgid "Keep several Silo addresses, each with its own sign-in, and switch between them. Also compares their speeds."
+msgstr ""
+
 msgctxt "#30200"
 msgid "Playback"
 msgstr ""

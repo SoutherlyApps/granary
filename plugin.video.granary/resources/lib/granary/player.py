@@ -422,6 +422,8 @@ def check_stream_source(client, plan):
             hosts = [h for h in client.state.get("stream_hosts") or [] if h != host][-9:] + [host]
             client.state.update(stream_hosts=hosts)
         result = cdn.probe(plan["url"], headers=plan.get("headers") or {}, context=client._ctx)
-        ku.log(cdn.summary(result, client.server))
+        from granary import servers
+        name = servers.current_name()
+        ku.log(cdn.summary(result, client.server) + ("; server %s" % name if name else ""))
     except Exception as exc:  # noqa: BLE001
         ku.log("stream source check failed: %s" % exc)

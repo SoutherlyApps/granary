@@ -114,6 +114,12 @@ def root(ctx):
     if downloads.capability(ctx.client).get("allowed") or downloads.Index().read():
         entries.append(items.folder_item("Downloads", "downloads", "downloads",
                                          "Films and episodes saved on this Kodi."))
+    from granary import servers
+    saved = servers.sync_current()["servers"]
+    if len(saved) > 1:
+        entries.append(items.folder_item("Switch server (%s)" % servers.current_name(), "server",
+                                         "DefaultNetwork.png", "Change to another saved Silo address, "
+                                         "add one, or compare their speeds."))
     entries.append(items.folder_item("Switch profile (%s)" % who if who else "Switch profile", "profile",
                                      "DefaultUser.png"))
     entries.append(items.folder_item("Settings", "settings", "DefaultAddonProgram.png"))
@@ -517,7 +523,7 @@ def run(argv):
 
     # Menu entries that open dialogs: close the (empty) listing first.
     if action in ("login", "logout", "profile", "settings", "sort", "report", "debug_off",
-                  "check_updates", "calendar_filter", "download", "download_delete"):
+                  "check_updates", "calendar_filter", "download", "download_delete", "server"):
         _end_if_listing(ctx)
         if action == "report":
             from granary import report
@@ -530,6 +536,9 @@ def run(argv):
             report.turn_off_debug()
         elif action == "sort":
             choose_sort(ctx)
+        elif action == "server":
+            from granary import servers
+            servers.choose()
         elif action == "calendar_filter":
             choose_calendar_filter()
         elif action == "download":

@@ -77,7 +77,8 @@ def _read_tail(path, max_bytes):
     return logclean.tail(data.decode("utf-8", "replace"), max_bytes)
 
 
-NOTE_MARKERS = ("stream source:", "API reply:", "buffering", "playback summary:", "playing ")
+NOTE_MARKERS = ("stream source:", "API reply:", "buffering", "playback summary:", "playing ",
+                "speed test:", "switched to server")
 MAX_NOTES = 80
 
 
@@ -114,8 +115,15 @@ def collect_log(include_previous):
         parts.append("===== current Kodi session (kodi.log) =====\n" + current)
     st = ku.state()
     names = [st.get("username"), st.get("profile_name")]
+    other = []
+    try:
+        from granary import servers
+        other = servers.other_hosts()
+        names += servers.names()
+    except Exception:  # noqa: BLE001
+        pass
     return logclean.clean("\n\n".join(parts), st.get("server_url") or "", names,
-                          stream_hosts=st.get("stream_hosts") or ())
+                          stream_hosts=list(st.get("stream_hosts") or ()) + other)
 
 
 def platform_name():
