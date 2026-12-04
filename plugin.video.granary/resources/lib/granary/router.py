@@ -88,6 +88,36 @@ def _entries(ctx, item_list, show_series=True):
 
 
 # ------------------------------------------------------------------ menus
+# Main menu entries that can be hidden (Settings never is), with their names.
+MENU_KEYS = [("home", "Home"), ("continue", "Continue Watching"), ("movies", "Movies"), ("tvshows", "TV Shows"),
+             ("favorites", "Favorites"), ("watchlist", "Watchlist"), ("calendar", "Calendar"),
+             ("libraries", "Libraries"), ("search", "Search"), ("downloads", "Downloads"),
+             ("server", "Switch server"), ("profile", "Switch profile"), ("report", "Report a problem")]
+
+
+def menu_hide(key):
+    names = dict(MENU_KEYS)
+    if key not in names:
+        return
+    ku.set_setting("menu_" + key, "false")
+    ku.notify("%s hidden. Bring it back: long-press > Show hidden items, or Settings > Main menu" % names[key],
+              ms=6000)
+    xbmc.executebuiltin("Container.Refresh")
+
+
+def menu_restore():
+    hidden = [(k, n) for k, n in MENU_KEYS if not ku.setting_bool("menu_" + k, True)]
+    if not hidden:
+        ku.notify("Nothing is hidden")
+        return
+    chosen = xbmcgui.Dialog().multiselect("Show again in the main menu", [n for _, n in hidden])
+    if not chosen:
+        return
+    for i in chosen:
+        ku.set_setting("menu_" + hidden[i][0], "true")
+    xbmc.executebuiltin("Container.Refresh")
+
+
 def root(ctx):
     st = ctx.client.state
     entries = []
@@ -97,34 +127,48 @@ def root(ctx):
         entries.append(items.folder_item("Settings", "settings", "DefaultAddonProgram.png"))
         return _finish(ctx, entries, "files")
     who = st.get("profile_name") or st.get("username") or ""
-    entries += [
-        items.folder_item("Home", "home", "DefaultAddonVideo.png", "Your Silo home rows."),
-        items.folder_item("Continue Watching", "section_type", "DefaultInProgressShows.png",
-                          "Resume what you started, plus the next episodes of shows you are watching.",
-                          type="continue_watching"),
-        items.folder_item("Movies", "movies_menu", "DefaultMovies.png"),
-        items.folder_item("TV Shows", "shows_menu", "DefaultTVShows.png"),
-        items.folder_item("Favorites", "favorites", "DefaultFavourites.png", "Your Silo Favorites."),
-        items.folder_item("Watchlist", "watchlist", "DefaultPlaylist.png", "Your Silo Watchlist."),
-        items.folder_item("Calendar", "calendar", "calendar", "Episodes airing and films coming out at home."),
-        items.folder_item("Libraries", "libraries", "DefaultVideoPlaylists.png"),
-        items.folder_item("Search", "search", "DefaultAddonsSearch.png"),
+    menu = [
+        ("home", items.folder_item("Home", "home", "DefaultAddonVideo.png", "Your Silo home rows.")),
+        ("continue", items.folder_item(
+            "Continue Watching", "section_type", "DefaultInProgressShows.png",
+            "Resume what you started, plus the next episodes of shows you are watching.",
+            type="continue_watching")),
+        ("movies", items.folder_item("Movies", "movies_menu", "DefaultMovies.png")),
+        ("tvshows", items.folder_item("TV Shows", "shows_menu", "DefaultTVShows.png")),
+        ("favorites", items.folder_item("Favorites", "favorites", "DefaultFavourites.png", "Your Silo Favorites.")),
+        ("watchlist", items.folder_item("Watchlist", "watchlist", "DefaultPlaylist.png", "Your Silo Watchlist.")),
+        ("calendar", items.folder_item("Calendar", "calendar", "calendar",
+                                       "Episodes airing and films coming out at home.")),
+        ("libraries", items.folder_item("Libraries", "libraries", "DefaultVideoPlaylists.png")),
+        ("search", items.folder_item("Search", "search", "DefaultAddonsSearch.png")),
     ]
     from granary import downloads
     if downloads.capability(ctx.client).get("allowed") or downloads.Index().read():
-        entries.append(items.folder_item("Downloads", "downloads", "downloads",
-                                         "Films and episodes saved on this Kodi."))
+        menu.append(("downloads", items.folder_item("Downloads", "downloads", "downloads",
+                                                    "Films and episodes saved on this Kodi.")))
     from granary import servers
     saved = servers.sync_current()["servers"]
     if len(saved) > 1:
-        entries.append(items.folder_item("Switch server (%s)" % servers.current_name(), "server",
-                                         "DefaultNetwork.png", "Change to another saved Silo address, "
-                                         "add one, or compare their speeds."))
-    entries.append(items.folder_item("Switch profile (%s)" % who if who else "Switch profile", "profile",
-                                     "DefaultUser.png"))
-    entries.append(items.folder_item("Settings", "settings", "DefaultAddonProgram.png"))
-    entries.append(items.folder_item("Report a problem", "report", "DefaultIconWarning.png",
-                                     "Send your Kodi log and a description to the Granary developer."))
+        menu.append(("server", items.folder_item(
+            "Switch server (%s)" % servers.current_name(), "server", "DefaultNetwork.png",
+            "Change to another saved Silo address, add one, or compare their speeds.")))
+    menu.append(("profile", items.folder_item("Switch profile (%s)" % who if who else "Switch profile", "profile",
+                                              "DefaultUser.png")))
+    menu.append(("settings", items.folder_item("Settings", "settings", "DefaultAddonProgram.png")))
+    menu.append(("report", items.folder_item("Report a problem", "report", "DefaultIconWarning.png",
+                                             "Send your Kodi log and a description to the Granary developer.")))
+    hidden = [k for k, _ in MENU_KEYS if not ku.setting_bool("menu_" + k, True)]
+    for key, entry in menu:
+        if key in hidden:
+            continue
+        cm = []
+        if key != "settings":
+            cm.append(("Hide from this menu", items.run_plugin(action="menu_hide", key=key)))
+        if hidden:
+            cm.append(("Show hidden items...", items.run_plugin(action="menu_restore")))
+        if cm:
+            entry[1].addContextMenuItems(cm)
+        entries.append(entry)
     _finish(ctx, entries, "files")
 
 
@@ -528,7 +572,8 @@ def run(argv):
 
     # Menu entries that open dialogs: close the (empty) listing first.
     if action in ("login", "logout", "profile", "settings", "sort", "report", "debug_off",
-                  "check_updates", "calendar_filter", "download", "download_delete", "server"):
+                  "check_updates", "calendar_filter", "download", "download_delete", "server",
+                  "menu_hide", "menu_restore"):
         _end_if_listing(ctx)
         if action == "report":
             from granary import report
@@ -541,6 +586,10 @@ def run(argv):
             report.turn_off_debug()
         elif action == "sort":
             choose_sort(ctx)
+        elif action == "menu_hide":
+            menu_hide(ctx.p("key"))
+        elif action == "menu_restore":
+            menu_restore()
         elif action == "server":
             from granary import servers
             servers.choose()

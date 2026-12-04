@@ -65,7 +65,11 @@ def setting(key):
     return addon().getSetting(key)
 
 
-def setting_bool(key):
+def setting_bool(key, default=None):
+    """A boolean setting. With `default`, an unset value means the default
+    (settings added in a newer version are unset until saved)."""
+    if default is not None and setting(key) == "":
+        return default
     try:
         return addon().getSettingBool(key)
     except Exception:  # noqa: BLE001 - older/odd setting values

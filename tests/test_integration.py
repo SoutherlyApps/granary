@@ -1010,6 +1010,52 @@ class GranaryEndToEnd(unittest.TestCase):
             del xbmcgui.OPEN_DIALOGS[:]
             xbmc.Player.playing = False
 
+    def test_48_hide_and_restore_main_menu_entries(self):
+        keys = [k for k in xbmcaddon.SETTINGS if k.startswith("menu_")]
+        try:
+            run()
+            self.assertIn("Calendar", labels())
+            url, li, folder = find("Calendar")
+            menu = dict(li.menu)
+            self.assertIn("Hide from this menu", menu)
+            self.assertNotIn("Show hidden items...", menu)      # nothing hidden yet
+            hide = menu["Hide from this menu"][len("RunPlugin("):-1]
+            self.assertEqual(params_of(hide), {"action": "menu_hide", "key": "calendar"})
+            # Settings can't be hidden: it's the way back.
+            self.assertNotIn("Hide from this menu", dict(find("Settings")[1].menu))
+
+            run(**params_of(hide))
+            self.assertEqual(xbmcaddon.SETTINGS["menu_calendar"], "false")
+            self.assertTrue(any("Settings > Main menu" in m for _, m in xbmcgui.NOTIFICATIONS))
+            run()
+            self.assertNotIn("Calendar", labels())
+            menu = dict(find("Search")[1].menu)
+            self.assertIn("Show hidden items...", menu)
+            self.assertIn("Show hidden items...", dict(find("Settings")[1].menu))
+
+            # The same switch as Settings > Main menu.
+            xbmcaddon.SETTINGS["menu_search"] = "false"
+            run()
+            self.assertNotIn("Search", labels())
+
+            # Show hidden items: a tick list of what's hidden.
+            answer([1])                                   # [Calendar, Search] -> Search
+            run(**params_of(menu["Show hidden items..."][len("RunPlugin("):-1]))
+            shown = [x[1] for x in xbmcgui.SHOWN if x[0] == "multiselect"][0]
+            self.assertEqual(shown[1], ["Calendar", "Search"])
+            run()
+            self.assertIn("Search", labels())
+            self.assertNotIn("Calendar", labels())
+            answer([0])
+            run("menu_restore")
+            run()
+            self.assertIn("Calendar", labels())
+            self.assertNotIn("Show hidden items...", dict(find("Calendar")[1].menu))
+        finally:
+            for k in [k for k in xbmcaddon.SETTINGS if k.startswith("menu_")]:
+                if k not in keys:
+                    del xbmcaddon.SETTINGS[k]
+
     # ------------------------------------------------------------ downloads
     def _downloads_on(self):
         from granary import downloads

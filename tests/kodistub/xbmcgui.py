@@ -65,6 +65,9 @@ class Dialog(object):
         labels = [(i.label, i.label2) if isinstance(i, ListItem) else (i, "") for i in items]
         return _answer("select", (heading, labels, preselect), preselect if preselect >= 0 else 0)
 
+    def multiselect(self, heading, options, autoclose=0, preselect=None, useDetails=False):
+        return _answer("multiselect", (heading, list(options)), None)
+
     def browse(self, type_, heading, shares, *a, **k):
         return _answer("browse", heading, "")
 

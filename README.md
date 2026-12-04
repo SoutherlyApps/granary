@@ -62,6 +62,10 @@ The session stays signed in and renews itself. *Switch profile* and *Sign out* a
 
 Watched ticks, resume points and progress go back to Silo while you watch. The other Silo apps pick up where Kodi left off, and the other way round.
 
+## Hiding main menu entries
+
+Long-press an entry on Granary's main menu and choose *Hide from this menu*. Once anything is hidden, the long-press menu also has *Show hidden items...* to bring entries back. Settings > Main menu switches each entry on or off directly. Settings itself can't be hidden.
+
 ## Editions and versions
 
 Silo groups the files of one movie into **editions** (Theatrical, Director's Cut, Extended...). Each edition holds one or more **versions** (4K HDR, 1080p...). Granary asks in two steps when there's a choice:
@@ -162,6 +166,7 @@ Leave room on the Shield: a 4K original can be 50 GB or more.
 | | Device plays HDR10/HLG, Dolby Vision, AV1 | on, on, off |
 | Interface | Watchlist order, Favorites order | date added, newest first |
 | | Items per page (25/50/100), artwork size, quality flags, studio, CC mark, debug logging | 50, large, on, on, on, off |
+| Main menu | Show or hide each main menu entry | all shown |
 
 ## Widgets for skins
 

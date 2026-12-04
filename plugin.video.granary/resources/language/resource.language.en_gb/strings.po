@@ -413,3 +413,63 @@ msgstr ""
 msgctxt "#30410"
 msgid "Kodi checks for updates about once a day. This checks now; a new version installs by itself."
 msgstr ""
+
+msgctxt "#30500"
+msgid "Main menu"
+msgstr ""
+
+msgctxt "#30501"
+msgid "Show in Granary's main menu (Settings is always shown). You can also hide an entry by long-pressing it in the menu."
+msgstr ""
+
+msgctxt "#30510"
+msgid "Home"
+msgstr ""
+
+msgctxt "#30511"
+msgid "Continue Watching"
+msgstr ""
+
+msgctxt "#30512"
+msgid "Movies"
+msgstr ""
+
+msgctxt "#30513"
+msgid "TV Shows"
+msgstr ""
+
+msgctxt "#30514"
+msgid "Favorites"
+msgstr ""
+
+msgctxt "#30515"
+msgid "Watchlist"
+msgstr ""
+
+msgctxt "#30516"
+msgid "Calendar"
+msgstr ""
+
+msgctxt "#30517"
+msgid "Libraries"
+msgstr ""
+
+msgctxt "#30518"
+msgid "Search"
+msgstr ""
+
+msgctxt "#30519"
+msgid "Downloads"
+msgstr ""
+
+msgctxt "#30520"
+msgid "Switch server"
+msgstr ""
+
+msgctxt "#30521"
+msgid "Switch profile"
+msgstr ""
+
+msgctxt "#30522"
+msgid "Report a problem"
+msgstr ""
