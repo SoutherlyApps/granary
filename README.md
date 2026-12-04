@@ -45,6 +45,7 @@ The session stays signed in and renews itself. *Switch profile* and *Sign out* a
 | TV Shows | A-Z, Recently added, Next Up, Unwatched, Genres → seasons → episodes |
 | Favorites | Your Silo Favorites |
 | Watchlist | Your Silo Watchlist. Silo itself drops a series once you've watched all of it. |
+| Trakt | Your Trakt watchlist, lists, liked lists and collection, matched against Silo (see below). Shown once Granary has a Trakt app set up. |
 | Calendar | Episodes airing and films coming out, two weeks at a time (*« Earlier* / *Later »*). *Show:* picks Everything, Shows I follow, Favorites, Watchlist, Popular or Trending. |
 | Libraries | Each Silo video library |
 | Search | Movies, shows and episodes |
@@ -61,6 +62,21 @@ The session stays signed in and renews itself. *Switch profile* and *Sign out* a
 - *Download...* (films and episodes, when the server allows downloads).
 
 Watched ticks, resume points and progress go back to Silo while you watch. The other Silo apps pick up where Kodi left off, and the other way round.
+
+## Trakt
+
+Silo no longer connects to Trakt, so Granary signs in to Trakt itself: *Settings > Trakt > Sign in to Trakt...* shows a code to enter at trakt.tv/activate. The sign-in belongs to this Kodi, whichever Silo server or profile is in use.
+
+*Trakt* in the main menu then has your **Watchlist**, **My lists**, **Liked lists** (other people's lists you liked), **Collection**, **Popular** and **Trending lists**, and **Search Trakt lists...** (by name, or paste a trakt.tv list link). Lists keep the order their owner chose on Trakt.
+
+Each title is looked up in your Silo library:
+
+- **White**: it's on Silo. Films play and shows open their seasons, like anywhere else in Granary.
+- **Grey**: it isn't on Silo. Titles not out yet show their date (*out 14 Mar 2027*). Choosing one shows its details, and offers **Request on Silo** when your server takes requests (also in the long-press menu).
+
+Matching uses TMDB for films and TVDB for shows, then the other ids (TMDB, IMDb), then the title and year (a year either side when only one title fits). The list title shows how many are on Silo (*Trakt Watchlist - 42 of 120 on Silo*). Trakt lists are kept for 10 minutes and the Silo library index for an hour; *Reload from Trakt* in the long-press menu reads both again.
+
+Granary only reads from Trakt for now: it doesn't send what you watch back to Trakt (scrobbling).
 
 ## Hiding main menu entries
 
@@ -166,6 +182,7 @@ Leave room on the Shield: a 4K original can be 50 GB or more.
 | | Device plays HDR10/HLG, Dolby Vision, AV1 | on, on, off |
 | Interface | Watchlist order, Favorites order | date added, newest first |
 | | Items per page (25/50/100), artwork size, quality flags, studio, CC mark, debug logging | 50, large, on, on, on, off |
+| Trakt | Signed in as, Sign in to Trakt, Sign out of Trakt | |
 | Main menu | Show or hide each main menu entry | all shown |
 
 ## Widgets for skins
@@ -202,6 +219,7 @@ Behind it is a small web service on Vercel (`relay/`, at https://granary-report.
 - Music, audiobooks, ebooks, manga, live TV, Watch Together.
 - Downloading a whole season at once.
 - Trickplay (seek preview) thumbnails.
+- Sending what you watch to Trakt (scrobbling), and changing Trakt lists from Granary.
 - Watchlist entries for titles that aren't in your library (Silo keeps these separately, by TMDB id).
 - Multi-part movies (CD1/CD2): only the first part plays.
 
@@ -217,6 +235,10 @@ plugin.video.granary/        the add-on (what goes in the zip)
     player.py     the play flow: edition → version → tracks → resume → start → Kodi
     service.py    background service: progress/stop reports, applies track choices
     signin.py     sign-in by code or password, profile + PIN
+    trakt.py      Trakt client: device-code sign-in, token refresh, lists (no Kodi imports)
+    library.py    the Silo library index Trakt lists are matched against (no Kodi imports)
+    traktui.py    the Trakt menu, grey entries and Request on Silo
+    trakt_app.py  Granary's Trakt app client ID and secret (without it the Trakt menu is hidden)
 tests/                       unit tests + end-to-end tests against a real Silo server
 tools/build_repo.py          builds the Kodi repository in docs/ (GitHub Pages)
 tools/silo-test-server.sh    builds and starts a throwaway Silo server with sample media

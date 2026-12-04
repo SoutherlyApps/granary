@@ -280,6 +280,29 @@
                 </setting>
             </group>
         </category>
+        <category id="trakt" label="30600">
+            <group id="1" label="30601">
+                <setting id="trakt_user" type="string" label="30602" help="30606">
+                    <level>0</level>
+                    <default/>
+                    <constraints><allowempty>true</allowempty></constraints>
+                    <dependencies>
+                        <dependency type="enable"><condition operator="is" setting="trakt_user">__never__</condition></dependency>
+                    </dependencies>
+                    <control type="edit" format="string"><heading>30602</heading></control>
+                </setting>
+                <setting id="trakt_signin" type="action" label="30603" help="30604">
+                    <level>0</level>
+                    <data>RunPlugin(plugin://plugin.video.granary/?action=trakt_signin)</data>
+                    <control type="button" format="action"><close>true</close></control>
+                </setting>
+                <setting id="trakt_signout" type="action" label="30605">
+                    <level>0</level>
+                    <data>RunPlugin(plugin://plugin.video.granary/?action=trakt_signout)</data>
+                    <control type="button" format="action"><close>true</close></control>
+                </setting>
+            </group>
+        </category>
         <category id="mainmenu" label="30500">
             <group id="1" label="30501">
                 <setting id="menu_home" type="boolean" label="30510">
@@ -323,6 +346,11 @@
                     <control type="toggle"/>
                 </setting>
                 <setting id="menu_search" type="boolean" label="30518">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="menu_trakt" type="boolean" label="30523">
                     <level>0</level>
                     <default>true</default>
                     <control type="toggle"/>

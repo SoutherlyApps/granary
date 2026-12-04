@@ -8,6 +8,12 @@ python3 -m unittest tests/test_playback.py -v
 
 These cover edition/version grouping, labels and preselection, the playback start request, and plan handling. Set `SILO_SERVER_SRC=/path/to/silo-server` to also validate the start request against Silo's JSON schema.
 
+```
+python3 -m unittest tests/test_trakt.py -v
+```
+
+Trakt: library matching (ids, then title and year), list sorting and links, the Trakt client's sign-in, refresh and paging against `tests/fake_trakt.py` (a stand-in Trakt API), and Request on Silo against a fake Silo. The end-to-end test `test_55` uses the same fake Trakt with the real Silo test server; it sets `GRANARY_TRAKT_API`, `GRANARY_TRAKT_CLIENT_ID` and `GRANARY_TRAKT_CLIENT_SECRET`, which point Granary at it.
+
 ## End-to-end tests against a Silo server
 
 `tests/kodistub/` holds minimal stand-ins for Kodi's `xbmc*` modules. The real add-on code runs unchanged: listings are recorded and dialogs are answered from a scripted queue.

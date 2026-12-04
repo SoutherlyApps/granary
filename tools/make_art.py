@@ -4,6 +4,7 @@ and white symbols on the same gradient. Run: python3 tools/make_art.py"""
 
 import math
 import os
+import sys
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
@@ -218,11 +219,19 @@ def _download(d):
     d.rounded_rectangle([212, 740, 812, 810], radius=35, fill=SUN)
 
 
+def _checklist(d):
+    for i, y in enumerate((260, 470, 680)):
+        d.ellipse([200, y, 320, y + 120], fill=SUN if i < 2 else W)
+        if i < 2:
+            d.line([(228, y + 62), (256, y + 90), (296, y + 36)], fill=TOP, width=22)
+        d.rounded_rectangle([380, y + 30, 830, y + 90], radius=30, fill=W)
+
+
 MENU = {"home": _house, "continue": _resume, "movies": _film, "tv": _tv, "favorites": _heart,
         "watchlist": _bookmark, "libraries": _shelves, "search": _search, "profile": _person,
         "settings": _gear, "report": _warning, "recent": _new, "unwatched": _unwatched,
         "genres": _tags, "nextup": _next, "sort": _sort, "signin": _key,
-        "calendar": _calendar, "downloads": _download}
+        "calendar": _calendar, "downloads": _download, "trakt": _checklist}
 
 
 def menu_icons():
@@ -232,6 +241,8 @@ def menu_icons():
     mask = Image.new("L", (n, n), 0)
     ImageDraw.Draw(mask).rounded_rectangle([0, 0, n - 1, n - 1], radius=150, fill=255)
     for name, draw in MENU.items():
+        if ONLY and name not in ONLY:
+            continue
         img = gradient(n, n).convert("RGBA")
         layer = Image.new("RGBA", (n, n), (0, 0, 0, 0))
         draw(ImageDraw.Draw(layer))
@@ -241,7 +252,13 @@ def menu_icons():
         out.resize((256, 256), Image.LANCZOS).save(os.path.join(out_dir, name + ".png"), optimize=True)
 
 
+ONLY = sys.argv[1:]      # e.g. make_art.py trakt: just that menu icon
+
+
 if __name__ == "__main__":
+    if ONLY:
+        menu_icons()
+        sys.exit(0)
     os.makedirs(OUT, exist_ok=True)
     icon()
     fanart()

@@ -1224,6 +1224,139 @@ class GranaryEndToEnd(unittest.TestCase):
         self.assertTrue(xbmcplugin.DIR["ended"])
         self.assertNotEqual(ku.state().get("access_token"), "expired-garbage")
 
+    def test_55_trakt_lists_matched_against_silo(self):
+        sys.path.insert(0, HERE)
+        import fake_trakt
+        from granary import trakt
+        env = {"GRANARY_TRAKT_API": fake_trakt.start(), "GRANARY_TRAKT_CLIENT_ID": fake_trakt.CLIENT_ID,
+               "GRANARY_TRAKT_CLIENT_SECRET": fake_trakt.CLIENT_SECRET}
+        os.environ.update(env)
+        fake_trakt.STATE.reset()
+        page_size = xbmcaddon.SETTINGS.get("page_size")
+        try:
+            # Main menu entry; Trakt asks for a sign-in first.
+            run()
+            self.assertIn("Trakt", labels())
+            run("trakt")
+            self.assertEqual(labels(), ["[B]Sign in to Trakt[/B]"])
+            run(**params_of(xbmcplugin.DIR["items"][0][0]))
+            self.assertIn("ABCD1234", [m for k, m in xbmcgui.SHOWN if k == "progress"][0])
+            self.assertEqual(xbmcaddon.SETTINGS["trakt_user"], "tester")
+            self.assertIn("Container.Refresh", xbmc.BUILTINS[-1])
+
+            run("trakt")
+            self.assertEqual(labels()[:4], ["Watchlist", "My lists", "Liked lists", "Collection"])
+            self.assertEqual(xbmcplugin.DIR["category"], "Trakt - tester")
+
+            # The watchlist, in the owner's order (title here), matched against Silo.
+            run("trakt_list", kind="watchlist")
+            self.assertEqual(xbmcplugin.DIR["category"], "Trakt Watchlist - 4 of 6 on Silo")
+            got = labels()
+            self.assertEqual(len(got), 6)                              # the season row is left out
+            self.assertTrue(got[0].startswith("Another Film (2019)"))  # title + year
+            self.assertIn("Future Film (2099)  -  out 14 Mar 2099", got[1])
+            self.assertTrue(got[1].startswith("[COLOR"))
+            self.assertTrue(got[2].startswith("[COLOR") and "Missing Classic (1999)" in got[2])
+            self.assertTrue(got[3].startswith("Pcm Film (2015)"))     # a year off
+            self.assertTrue(got[4].startswith("Sample Film (2020)"))
+            self.assertEqual(got[5], "Sample Show")
+            entries = xbmcplugin.DIR["items"]
+            self.assertEqual(params_of(entries[0][0]), {"action": "play", "id": "movie-tmdb-900002"})
+            self.assertEqual(entries[0][1].getProperty("IsPlayable"), "true")
+            self.assertEqual(params_of(entries[5][0]), {"action": "seasons", "id": "series-tvdb-900003"})
+            self.assertTrue(entries[4][1].tag.data.get("plot"))       # Silo's full details
+            grey_url, grey, folder = entries[1]
+            self.assertTrue(folder)
+            self.assertEqual(grey.getProperty("granary.on_silo"), "false")
+            self.assertIn("Out 14 Mar 2099", grey.tag.data["plot"])
+            self.assertEqual(grey.art.get("poster"), "https://media.example/FutureFilm-poster.jpg")
+            self.assertIn("Reload from Trakt", dict(grey.menu))
+            self.assertNotIn("Request on Silo", dict(grey.menu))     # the test server takes no requests
+
+            self.assertEqual(grey.tag.data["title"], "[COLOR FF8A8A8A]Future Film  -  out 14 Mar 2099[/COLOR]")
+            # Choosing a grey title: no requests on this server, so straight to its details.
+            answer()
+            run(**params_of(grey_url))
+            self.assertFalse([x for x in xbmcgui.SHOWN if x[0] == "select"])
+            self.assertEqual(xbmc.BUILTINS[-1], "Action(Info)")
+            # A server that takes requests: a choice.
+            xbmcgui.Window(10000).setProperty("granary.requests_status", json.dumps(
+                {"at": time.time(), "status": {"requests_enabled": True, "allowed": True}}))
+            answer(1)
+            run(**params_of(grey_url))
+            shown = [x[1] for x in xbmcgui.SHOWN if x[0] == "select"][0]
+            self.assertEqual(shown[0], "Future Film - out 14 Mar 2099, not on Silo")
+            self.assertEqual([l for l, _ in shown[1]], ["Request on Silo", "Show details"])
+            self.assertEqual(xbmc.BUILTINS[-1], "Action(Info)")
+            xbmcgui.Window(10000).clearProperty("granary.requests_status")
+
+            # Read once, then from the device for 10 minutes.
+            calls = len(fake_trakt.STATE.calls)
+            run("trakt_list", kind="watchlist")
+            self.assertEqual(len(fake_trakt.STATE.calls), calls)
+
+            # Pages of the list.
+            xbmcaddon.SETTINGS["page_size"] = "4"
+            run("trakt_list", kind="watchlist")
+            self.assertEqual(len(xbmcplugin.DIR["items"]), 5)
+            nxt = params_of(xbmcplugin.DIR["items"][-1][0])
+            self.assertEqual((nxt["start"], nxt["kind"]), ("4", "watchlist"))
+            run(**nxt)
+            self.assertEqual([l.split(" (")[0] for l in labels()], ["Sample Film", "Sample Show"])
+            xbmcaddon.SETTINGS["page_size"] = page_size
+
+            # My lists and liked lists.
+            run("trakt_lists", kind="mine")
+            self.assertEqual(labels(), ["Weekend"])
+            run(**params_of(xbmcplugin.DIR["items"][0][0]))
+            self.assertEqual(xbmcplugin.DIR["category"], "Weekend - 1 of 2 on Silo")
+            self.assertTrue(labels()[0].startswith("Multi Track Film (2018)"))
+            run("trakt_lists", kind="liked")
+            self.assertEqual(labels(), ["Friends picks  [COLOR FF8A8A8A]by pal[/COLOR]"])
+            run(**params_of(xbmcplugin.DIR["items"][0][0]))
+            self.assertEqual(labels(), ["Sample Show"])
+
+            # Search by name, or paste a list link.
+            answer("friends")
+            run("trakt_lists", kind="search")
+            self.assertIn("q=friends", xbmc.BUILTINS[-1])
+            run("trakt_lists", kind="search", q="friends")
+            self.assertEqual(len(labels()), 1)
+            run("trakt_lists", kind="search", q="https://trakt.tv/users/pal/lists/friends-picks")
+            update = params_of(xbmc.BUILTINS[-1][len("Container.Update("):-1])
+            self.assertEqual((update["action"], update["user"], update["id"]), ("trakt_list", "pal", "friends-picks"))
+            run(**update)
+            self.assertEqual(labels(), ["Sample Show"])
+
+            # Reload reads Trakt again.
+            run("trakt_reload")
+            self.assertEqual(xbmc.BUILTINS[-1], "Container.Refresh")
+            calls = len(fake_trakt.STATE.calls)
+            run("trakt_list", kind="watchlist")
+            self.assertGreater(len(fake_trakt.STATE.calls), calls)
+
+            # Trakt down: an error, not a crash.
+            os.environ["GRANARY_TRAKT_API"] = "http://127.0.0.1:9"
+            run("trakt_lists", kind="mine")
+            self.assertFalse(xbmcplugin.DIR["ended"])
+            self.assertTrue(any("Can't reach Trakt" in m for _, m in xbmcgui.NOTIFICATIONS))
+            os.environ["GRANARY_TRAKT_API"] = env["GRANARY_TRAKT_API"]
+
+            # Sign out.
+            answer(True)
+            run("trakt_signout")
+            self.assertEqual(fake_trakt.STATE.revoked, ["acc-1"])
+            self.assertEqual(xbmcaddon.SETTINGS["trakt_user"], "")
+            run("trakt")
+            self.assertEqual(labels(), ["[B]Sign in to Trakt[/B]"])
+        finally:
+            xbmcaddon.SETTINGS["page_size"] = page_size
+            for k in env:
+                os.environ.pop(k, None)
+        self.assertFalse(trakt.configured())
+        run()
+        self.assertNotIn("Trakt", labels())         # no Trakt app in this build: no menu entry
+
     def test_99_sign_out(self):
         answer(True)
         run("logout")

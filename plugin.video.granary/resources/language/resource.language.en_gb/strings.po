@@ -473,3 +473,35 @@ msgstr ""
 msgctxt "#30522"
 msgid "Report a problem"
 msgstr ""
+
+msgctxt "#30523"
+msgid "Trakt"
+msgstr ""
+
+msgctxt "#30600"
+msgid "Trakt"
+msgstr ""
+
+msgctxt "#30601"
+msgid "Your Trakt watchlist, lists and collection in Granary's main menu. Titles on your Silo server play; the rest are greyed out."
+msgstr ""
+
+msgctxt "#30602"
+msgid "Signed in as"
+msgstr ""
+
+msgctxt "#30603"
+msgid "Sign in to Trakt..."
+msgstr ""
+
+msgctxt "#30604"
+msgid "Shows a code to enter at trakt.tv/activate on your phone or computer."
+msgstr ""
+
+msgctxt "#30605"
+msgid "Sign out of Trakt"
+msgstr ""
+
+msgctxt "#30606"
+msgid "The Trakt account Granary uses. Empty when not signed in."
+msgstr ""

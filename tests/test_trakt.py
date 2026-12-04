@@ -1,0 +1,257 @@
+"""Trakt client, library matching and Request on Silo, without a Silo server.
+
+    python3 -m unittest tests/test_trakt.py -v
+"""
+
+import os
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+os.environ.setdefault("GRANARY_TEST_PROFILE", tempfile.mkdtemp(prefix="granary-"))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, "kodistub"))
+sys.path.insert(0, os.path.join(HERE, "..", "plugin.video.granary", "resources", "lib"))
+
+import xbmcgui  # noqa: E402
+
+import fake_trakt  # noqa: E402
+from granary import library, trakt, traktui  # noqa: E402
+from granary.api import SiloError  # noqa: E402
+
+CARDS = [
+    {"type": "movie", "title": "Sample Film", "year": 2020, "tmdb_id": "900001", "content_id": "m1"},
+    {"type": "movie", "title": "Another Film", "year": 2019, "tmdb_id": "900002", "content_id": "m2"},
+    {"type": "movie", "title": "Pcm Film", "year": 2015, "tmdb_id": "900005", "content_id": "m5"},
+    {"type": "series", "title": "Sample Show", "year": 2021, "tmdb_id": "900003", "tvdb_id": "900003",
+     "content_id": "s3"},
+    {"type": "movie", "title": "The Thing", "year": 1982, "imdb_id": "tt0084787", "content_id": "m6"},
+    {"type": "movie", "title": "The Thing", "year": 2011, "content_id": "m7"},
+    {"type": "movie", "title": "Amélie & Friends", "year": 2001, "content_id": "m8"},
+    {"type": "series", "title": "Same Id Show", "year": 2010, "tmdb_id": "900001", "content_id": "s9"},
+]
+
+
+class Matching(unittest.TestCase):
+    def setUp(self):
+        self.idx = library.Index(CARDS)
+
+    def cid(self, *a):
+        m = self.idx.match(*a)
+        return m and m["content_id"]
+
+    def test_films_by_tmdb_then_imdb_then_title_and_year(self):
+        self.assertEqual(self.cid("movie", {"tmdb": 900001}, "Wrong title", 1900), "m1")
+        self.assertEqual(self.cid("movie", {"tmdb": 1, "imdb": "TT0084787"}, "x", 0), "m6")
+        self.assertEqual(self.cid("movie", {"tmdb": 1}, "Another Film", 2019), "m2")
+
+    def test_title_and_year_picks_the_right_remake(self):
+        self.assertEqual(self.cid("movie", {}, "The Thing", 2011), "m7")
+        self.assertEqual(self.cid("movie", {}, "Thing", 1982), "m6")       # "The" ignored
+        self.assertIsNone(self.cid("movie", {}, "The Thing", 1995))
+
+    def test_year_off_by_one_only_when_unique(self):
+        self.assertEqual(self.cid("movie", {}, "PCM Film", 2016), "m5")
+        self.assertIsNone(self.cid("movie", {}, "The Thing", 1990))
+
+    def test_accents_and_ampersand(self):
+        self.assertEqual(self.cid("movie", {}, "Amelie and Friends", 2001), "m8")
+
+    def test_shows_by_tvdb_first_and_kinds_kept_apart(self):
+        self.assertEqual(self.cid("show", {"tvdb": 900003, "tmdb": 900001}, "x", 0), "s3")
+        # tmdb 900001 is a film and a series: a show matches the series.
+        self.assertEqual(self.cid("show", {"tmdb": 900001}, "x", 0), "s9")
+        self.assertIsNone(self.cid("show", {}, "Sample Film", 2020))
+
+    def test_no_match(self):
+        self.assertIsNone(self.cid("movie", {"tmdb": 555}, "Future Film", 2099))
+        self.assertIsNone(self.cid("movie", {}, "", 0))
+
+
+class ListRows(unittest.TestCase):
+    def test_parse_list_link(self):
+        p = trakt.parse_list_link
+        self.assertEqual(p("https://trakt.tv/users/pal/lists/friends-picks?sort=rank,asc"), ("pal", "friends-picks"))
+        self.assertEqual(p("trakt.tv/users/pal/lists/22"), ("pal", "22"))
+        self.assertEqual(p("pal/friends-picks"), ("pal", "friends-picks"))
+        self.assertEqual(p("123"), ("", "123"))
+        self.assertEqual(p("https://trakt.tv/lists/22"), ("", "22"))
+        self.assertIsNone(p("just words"))
+
+    def test_sort_rows(self):
+        rows = fake_trakt.WATCHLIST
+        titles = lambda rs: [trakt.media_of(r)[1]["title"] for r in rs if trakt.media_of(r)[0]]  # noqa: E731
+        self.assertEqual(titles(trakt.sort_rows(rows, "rank", "asc"))[:2], ["Sample Film", "Another Film"])
+        self.assertEqual(titles(trakt.sort_rows(rows, "title", "asc"))[:2], ["Another Film", "Future Film"])
+        self.assertEqual(titles(trakt.sort_rows(rows, "released", "desc"))[0], "Future Film")
+        self.assertEqual(len(trakt.sort_rows(rows, "something-new", "asc")), len(rows))
+
+    def test_media_of_skips_seasons(self):
+        self.assertEqual(trakt.media_of({"type": "season", "season": {}, "show": {"title": "x"}})[0], None)
+        self.assertEqual(trakt.media_of({"type": "person", "person": {}})[0], None)
+
+    def test_image_urls_get_a_scheme(self):
+        self.assertEqual(trakt.image({"images": {"poster": ["media.example/p.jpg"]}}, "poster"),
+                         "https://media.example/p.jpg")
+        self.assertEqual(trakt.image({}, "poster"), "")
+
+
+class Client(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        os.environ["GRANARY_TRAKT_API"] = fake_trakt.start()
+        os.environ["GRANARY_TRAKT_CLIENT_ID"] = fake_trakt.CLIENT_ID
+        os.environ["GRANARY_TRAKT_CLIENT_SECRET"] = fake_trakt.CLIENT_SECRET
+
+    def setUp(self):
+        fake_trakt.STATE.reset()
+        self.path = os.path.join(tempfile.mkdtemp(), "trakt.json")
+        self.tc = trakt.Trakt(trakt.Tokens(self.path))
+
+    def sign_in(self):
+        start = self.tc.device_start()
+        self.assertEqual(start["user_code"], "ABCD1234")
+        self.assertEqual(self.tc.device_poll(start["device_code"]), "pending")
+        self.assertEqual(self.tc.device_poll(start["device_code"]), "approved")
+
+    def test_not_configured_without_credentials(self):
+        saved = os.environ.pop("GRANARY_TRAKT_CLIENT_ID")
+        try:
+            self.assertFalse(trakt.configured())
+        finally:
+            os.environ["GRANARY_TRAKT_CLIENT_ID"] = saved
+        self.assertTrue(trakt.configured())
+
+    def test_device_sign_in_saves_tokens_and_user(self):
+        self.sign_in()
+        tk = trakt.Tokens(self.path)
+        self.assertEqual(tk.get("access_token"), "acc-1")
+        self.assertEqual(tk.get("username"), "tester")
+        self.assertTrue(tk.get("vip"))
+        self.assertEqual(oct(os.stat(self.path).st_mode & 0o777), "0o600")
+
+    def test_refresh_on_401_and_sign_out_revokes(self):
+        self.sign_in()
+        fake_trakt.STATE.expire_next = True
+        self.assertEqual(self.tc.my_lists()[0]["name"], "Weekend")
+        self.assertEqual(trakt.Tokens(self.path).get("refresh_token"), "ref-1x")
+        self.tc.sign_out()
+        self.assertEqual(fake_trakt.STATE.revoked, ["acc-1x"])
+        self.assertFalse(trakt.Tokens(self.path).signed_in)
+
+    def test_refused_refresh_signs_out(self):
+        self.sign_in()
+        fake_trakt.STATE.expire_next = True
+        fake_trakt.STATE.refresh_token = "something-else"
+        with self.assertRaises(trakt.TraktError) as cm:
+            self.tc.my_lists()
+        self.assertEqual(cm.exception.status, 401)
+        self.assertFalse(trakt.Tokens(self.path).signed_in)
+
+    def test_watchlist_reads_every_page_with_the_owners_sort(self):
+        self.sign_in()
+        old = trakt.PAGE_LIMIT
+        trakt.PAGE_LIMIT = 3
+        try:
+            rows, sort = self.tc.watchlist()
+        finally:
+            trakt.PAGE_LIMIT = old
+        self.assertEqual(len(rows), len(fake_trakt.WATCHLIST))
+        self.assertEqual(sort, ("title", "asc"))
+        pages = [c for c in fake_trakt.STATE.calls if c[1] == "/sync/watchlist"]
+        self.assertEqual(len(pages), 3)
+
+    def test_list_items_by_user_and_by_id(self):
+        self.sign_in()
+        self.assertEqual(len(self.tc.list_items("tester", "weekend")[0]), 2)
+        self.assertEqual(len(self.tc.list_items("", "22")[0]), 1)
+        with self.assertRaises(trakt.TraktError) as cm:
+            self.tc.list_items("", "404")
+        self.assertEqual(cm.exception.status, 404)
+
+    def test_friendly_errors(self):
+        self.assertIn("Sign in again", trakt.TraktError(401).friendly)
+        self.assertIn("Can't reach Trakt", trakt.TraktError(0, "timed out").friendly)
+
+
+class FakeSilo(object):
+    def __init__(self, status=None, detail=None, fail=None):
+        self.status = status if status is not None else {"requests_enabled": True, "allowed": True}
+        self.detail = detail or {"availability": "missing", "title": "Future Film", "poster_path": "/p.jpg",
+                                 "request": {"requestable": True, "following": False, "requested_by_viewer": False}}
+        self.fail = fail
+        self.made = []
+
+    def request_status(self):
+        return self.status
+
+    def request_detail(self, media_type, tmdb):
+        self.asked = (media_type, tmdb)
+        return self.detail
+
+    def create_request(self, body):
+        if self.fail:
+            raise self.fail
+        self.made.append(body)
+        return {"status": "pending"}
+
+
+class RequestOnSilo(unittest.TestCase):
+    PARAMS = {"kind": "movie", "tmdb": "555001", "imdb": "tt0555001", "title": "Future Film", "year": "2099"}
+
+    def setUp(self):
+        traktui.ku.HOME.clearProperty(traktui.REQ_PROP)
+        del xbmcgui.NOTIFICATIONS[:]
+        xbmcgui.RESPONSES[:] = []
+        del xbmcgui.SHOWN[:]
+
+    def test_request_a_film(self):
+        silo = FakeSilo()
+        xbmcgui.RESPONSES[:] = [True]
+        traktui.request_on_silo(silo, self.PARAMS)
+        self.assertEqual(silo.asked, ("movie", "555001"))
+        self.assertEqual(silo.made, [{"media_type": "movie", "tmdb_id": 555001, "title": "Future Film",
+                                      "year": 2099, "imdb_id": "tt0555001", "poster_path": "/p.jpg"}])
+        self.assertTrue(any("Requested Future Film (2099)" in m for _, m in xbmcgui.NOTIFICATIONS))
+
+    def test_series_request_and_no_when_declined(self):
+        silo = FakeSilo()
+        xbmcgui.RESPONSES[:] = [False]
+        traktui.request_on_silo(silo, dict(self.PARAMS, kind="show", tvdb="42"))
+        self.assertEqual(silo.asked[0], "series")
+        self.assertEqual(silo.made, [])
+        xbmcgui.RESPONSES[:] = [True]
+        traktui.request_on_silo(silo, dict(self.PARAMS, kind="show", tvdb="42"))
+        self.assertEqual(silo.made[0]["tvdb_id"], 42)
+
+    def test_already_requested_or_on_silo(self):
+        silo = FakeSilo(detail={"availability": "missing", "request": {"request_id": "9", "state": "approved",
+                                                                       "requestable": False}})
+        traktui.request_on_silo(silo, self.PARAMS)
+        self.assertEqual(silo.made, [])
+        self.assertTrue(any("already requested (approved)" in m for _, m in xbmcgui.NOTIFICATIONS))
+        silo = FakeSilo(detail={"availability": "available", "library_content_id": "m9"})
+        traktui.request_on_silo(silo, self.PARAMS)
+        self.assertTrue(any("is on Silo now" in m for _, m in xbmcgui.NOTIFICATIONS))
+
+    def test_server_without_requests(self):
+        silo = FakeSilo(status={"requests_enabled": False, "allowed": False})
+        traktui.request_on_silo(silo, self.PARAMS)
+        self.assertEqual(silo.made, [])
+        self.assertTrue(any("isn't taking requests" in m for _, m in xbmcgui.NOTIFICATIONS))
+
+    def test_no_tmdb_id(self):
+        silo = FakeSilo()
+        traktui.request_on_silo(silo, dict(self.PARAMS, tmdb=""))
+        self.assertEqual(silo.made, [])
+
+    def test_failure_is_reported(self):
+        silo = FakeSilo(fail=SiloError(409, "conflict", "Already in the library"))
+        xbmcgui.RESPONSES[:] = [True]
+        traktui.request_on_silo(silo, self.PARAMS)
+        self.assertTrue(any("Request failed" in m for _, m in xbmcgui.NOTIFICATIONS))
+
+
+if __name__ == "__main__":
+    unittest.main()

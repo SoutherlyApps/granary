@@ -36,7 +36,7 @@ MENU_ICONS = {
 
 def menu_icon(icon):
     from granary import kodiutils as ku
-    name = icon if icon in MENU_ICONS.values() or icon in ("signin", "unwatched", "nextup", "calendar", "downloads") else MENU_ICONS.get(icon or "")
+    name = icon if icon in MENU_ICONS.values() or icon in ("signin", "unwatched", "nextup", "calendar", "downloads", "trakt") else MENU_ICONS.get(icon or "")
     return ku.media_path("menu/%s.png" % name) if name else (icon or "DefaultFolder.png")
 
 

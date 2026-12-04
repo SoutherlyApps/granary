@@ -90,7 +90,7 @@ def _entries(ctx, item_list, show_series=True):
 # ------------------------------------------------------------------ menus
 # Main menu entries that can be hidden (Settings never is), with their names.
 MENU_KEYS = [("home", "Home"), ("continue", "Continue Watching"), ("movies", "Movies"), ("tvshows", "TV Shows"),
-             ("favorites", "Favorites"), ("watchlist", "Watchlist"), ("calendar", "Calendar"),
+             ("favorites", "Favorites"), ("watchlist", "Watchlist"), ("calendar", "Calendar"), ("trakt", "Trakt"),
              ("libraries", "Libraries"), ("search", "Search"), ("downloads", "Downloads"),
              ("server", "Switch server"), ("profile", "Switch profile"), ("report", "Report a problem")]
 
@@ -139,6 +139,8 @@ def root(ctx):
         ("watchlist", items.folder_item("Watchlist", "watchlist", "DefaultPlaylist.png", "Your Silo Watchlist.")),
         ("calendar", items.folder_item("Calendar", "calendar", "calendar",
                                        "Episodes airing and films coming out at home.")),
+        ("trakt", items.folder_item("Trakt", "trakt", "trakt",
+                                    "Your Trakt watchlist and lists. Titles on Silo play; the rest are greyed out.")),
         ("libraries", items.folder_item("Libraries", "libraries", "DefaultVideoPlaylists.png")),
         ("search", items.folder_item("Search", "search", "DefaultAddonsSearch.png")),
     ]
@@ -157,6 +159,9 @@ def root(ctx):
     menu.append(("settings", items.folder_item("Settings", "settings", "DefaultAddonProgram.png")))
     menu.append(("report", items.folder_item("Report a problem", "report", "DefaultIconWarning.png",
                                              "Send your Kodi log and a description to the Granary developer.")))
+    from granary import trakt
+    if not trakt.configured():
+        menu = [m for m in menu if m[0] != "trakt"]
     hidden = [k for k, _ in MENU_KEYS if not ku.setting_bool("menu_" + k, True)]
     for key, entry in menu:
         if key in hidden:
@@ -560,7 +565,41 @@ ROUTES = {
     "libraries": libraries, "seasons": seasons, "episodes": episodes, "boxset": boxset,
     "favorites": favorites, "watchlist": watchlist, "search": search, "play": play,
     "calendar": calendar, "downloads": downloads_list, "play_download": play_download,
+    "trakt": lambda ctx: _traktui().menu(ctx), "trakt_lists": lambda ctx: _traktui().lists(ctx),
+    "trakt_list": lambda ctx: _traktui().list_items(ctx),
 }
+
+
+def _traktui():
+    from granary import traktui
+    return traktui
+
+
+TRAKT_DIALOGS = ("trakt_signin", "trakt_signout", "trakt_missing", "trakt_request", "trakt_reload", "trakt_info")
+
+
+def trakt_dialog(ctx, action):
+    from granary import trakt
+    tu = _traktui()
+    try:
+        if action == "trakt_signin":
+            if tu.sign_in():
+                xbmc.executebuiltin("Container.Refresh")
+        elif action == "trakt_signout":
+            tu.sign_out()
+            xbmc.executebuiltin("Container.Refresh")
+        elif action == "trakt_missing":
+            tu.missing(ctx)
+        elif action == "trakt_request":
+            tu.request_on_silo(ctx.client, ctx.params)
+        elif action == "trakt_reload":
+            tu.reload()
+        elif action == "trakt_info":
+            tu.not_configured_dialog()
+    except trakt.NotConfigured:
+        tu.not_configured_dialog()
+    except trakt.TraktError as exc:
+        ku.error(exc.friendly)
 
 NO_LISTING = ("play", "play_download", "favorite", "watchlist_set", "watched")
 
@@ -573,8 +612,10 @@ def run(argv):
     # Menu entries that open dialogs: close the (empty) listing first.
     if action in ("login", "logout", "profile", "settings", "sort", "report", "debug_off",
                   "check_updates", "calendar_filter", "download", "download_delete", "server",
-                  "menu_hide", "menu_restore"):
+                  "menu_hide", "menu_restore") + TRAKT_DIALOGS:
         _end_if_listing(ctx)
+        if action in TRAKT_DIALOGS:
+            return trakt_dialog(ctx, action)
         if action == "report":
             from granary import report
             report.run()
@@ -631,8 +672,11 @@ def run(argv):
             xbmcplugin.endOfDirectory(ctx.handle, succeeded=False)
         if signin.login():
             xbmc.executebuiltin("Container.Update(plugin://plugin.video.granary/,replace)")
-    except SiloError as exc:
-        ku.error(exc.friendly)
+    except Exception as exc:  # noqa: BLE001 - Trakt errors in Trakt lists
+        from granary import trakt
+        if not isinstance(exc, (trakt.TraktError, trakt.NotConfigured, SiloError)):
+            raise
+        ku.error(exc.friendly if hasattr(exc, "friendly") else "Trakt isn't set up in this version of Granary")
         if action == "play":
             xbmcplugin.setResolvedUrl(ctx.handle, False, xbmcgui.ListItem(offscreen=True))
         elif ctx.handle >= 0 and action not in NO_LISTING:

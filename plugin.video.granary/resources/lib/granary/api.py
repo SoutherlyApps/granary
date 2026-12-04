@@ -418,6 +418,15 @@ class SiloClient(object):
 
 
     # ---------------------------------------------------------------- calendar
+    def request_status(self):
+        return self.get("/requests/status") or {}
+
+    def request_detail(self, media_type, tmdb_id):
+        return self.get("/requests/detail/%s/%s" % (q(media_type), int(tmdb_id))) or {}
+
+    def create_request(self, body):
+        return self.call("POST", "/requests", body=body) or {}
+
     def calendar(self, start, end, filter_=None, timezone=None):
         """Episodes airing and films released (at home) between two local days."""
         return self.get("/calendar", start=start, end=end, filter=filter_, timezone=timezone) or {}
