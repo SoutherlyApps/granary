@@ -64,7 +64,8 @@ def app_credentials():
         except ImportError:
             pass
     cid, secret = (cid or "").strip(), (secret or "").strip()
-    if not cid or not secret or "..." in cid:
+    placeholder = lambda v: "..." in v or v.lower().startswith("your ")  # noqa: E731 - the README's example
+    if not cid or not secret or placeholder(cid) or placeholder(secret):
         raise NotConfigured()
     return cid, secret
 

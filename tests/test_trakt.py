@@ -122,6 +122,12 @@ class Client(unittest.TestCase):
         finally:
             os.environ["GRANARY_TRAKT_CLIENT_ID"] = saved
         self.assertTrue(trakt.configured())
+        saved = os.environ["GRANARY_TRAKT_CLIENT_ID"]
+        os.environ["GRANARY_TRAKT_CLIENT_ID"] = "your client id"
+        try:
+            self.assertFalse(trakt.configured())
+        finally:
+            os.environ["GRANARY_TRAKT_CLIENT_ID"] = saved
 
     def test_device_sign_in_saves_tokens_and_user(self):
         self.sign_in()
