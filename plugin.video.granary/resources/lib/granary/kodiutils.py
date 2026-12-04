@@ -34,6 +34,23 @@ def media_path(name):
     return os.path.join(xbmcvfs.translatePath(ADDON.getAddonInfo("path")), "resources", "media", name)
 
 
+VIDEO_NAV_WINDOW = 10025
+
+
+def current_view_id():
+    """The view (control id, e.g. 50 List, 55 Wide list in Estuary) of the
+    Videos window as it is now, or None. Read while a plugin builds its next
+    listing, this is the view of the page the user is leaving."""
+    try:
+        import xbmcgui
+        if xbmcgui.getCurrentWindowId() != VIDEO_NAV_WINDOW:
+            return None
+        view = xbmcgui.Window(VIDEO_NAV_WINDOW).getFocusId()
+    except Exception:  # noqa: BLE001
+        return None
+    return view if 50 <= view < 600 else None
+
+
 def log(msg, level=xbmc.LOGINFO):
     xbmc.log("[%s] %s" % (ADDON_ID, msg), level)
 

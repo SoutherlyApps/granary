@@ -128,6 +128,16 @@ class Player(object):
     def isPlaying(self):
         return Player.playing
 
+    def isPlayingVideo(self):
+        return Player.playing
+
+    TOTAL = 0.0
+
+    def getTotalTime(self):
+        if not Player.playing:
+            raise RuntimeError("not playing")
+        return Player.TOTAL
+
     def stop(self):
         Player.playing = False
 

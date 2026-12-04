@@ -36,7 +36,7 @@ MENU_ICONS = {
 
 def menu_icon(icon):
     from granary import kodiutils as ku
-    name = icon if icon in MENU_ICONS.values() or icon in ("signin", "unwatched", "nextup") else MENU_ICONS.get(icon or "")
+    name = icon if icon in MENU_ICONS.values() or icon in ("signin", "unwatched", "nextup", "calendar", "downloads") else MENU_ICONS.get(icon or "")
     return ku.media_path("menu/%s.png" % name) if name else (icon or "DefaultFolder.png")
 
 
@@ -93,6 +93,10 @@ def label_for(item, show_series=False):
     return title
 
 
+# Set by the router from the cached Silo download capability.
+OFFER_DOWNLOAD = False
+
+
 def context_menu(item):
     cid = item.get("content_id")
     t = item.get("type")
@@ -102,6 +106,8 @@ def context_menu(item):
         menu.append(("Play edition / version...", "PlayMedia(%s)" % url(action="play", id=cid, ask="1")))
         if st["position"]:
             menu.append(("Play from beginning", "PlayMedia(%s)" % url(action="play", id=cid, start="0")))
+    if OFFER_DOWNLOAD and t in ("movie", "episode"):
+        menu.append(("Download...", run_plugin(action="download", id=cid)))
     if t in ("movie", "series", "episode"):
         if st["favorite"]:
             menu.append(("Remove from Silo Favorites", run_plugin(action="favorite", id=cid, on="0")))

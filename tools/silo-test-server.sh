@@ -143,6 +143,10 @@ fi
 # titles) from them and limits their simultaneous streams.
 curl -s -X POST $API/admin/users -H "$AUTH" -H 'Content-Type: application/json' \
   -d '{"username":"friend","password":"Friend-Test-2026!","email":"friend@example.test","create_default_profile":true,"default_profile_name":"Friend","role":"user"}' >/dev/null || true
+# Downloads (off by default in Silo), including converted ones.
+ETAG=$(curl -sf -D - -o /dev/null $API/admin/settings -H "$AUTH" | tr -d '\r' | sed -n 's/^[Ee][Tt]ag: //p')
+curl -s -X PUT $API/admin/settings -H "$AUTH" -H "If-Match: $ETAG" -H 'Content-Type: application/json' \
+  -d '{"values":{"download.enabled":"true","download.transcode_enabled":"true"}}' >/dev/null || true
 for id in $(curl -sf $API/libraries -H "$AUTH" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(" ".join(l["id"] for l in (d["items"] if isinstance(d,dict) else d)))'); do
   curl -sf -X POST $API/scan -H "$AUTH" -H 'Content-Type: application/json' -d "{\"library_id\":\"$id\"}" >/dev/null
 done

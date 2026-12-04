@@ -45,8 +45,10 @@ The session stays signed in and renews itself. *Switch profile* and *Sign out* a
 | TV Shows | A-Z, Recently added, Next Up, Unwatched, Genres → seasons → episodes |
 | Favorites | Your Silo Favorites |
 | Watchlist | Your Silo Watchlist. Silo itself drops a series once you've watched all of it. |
+| Calendar | Episodes airing and films coming out, two weeks at a time (*« Earlier* / *Later »*). *Show:* picks Everything, Shows I follow, Favorites, Watchlist, Popular or Trending. |
 | Libraries | Each Silo video library |
 | Search | Movies, shows and episodes |
+| Downloads | Films and episodes saved to this device (only shown when the server allows downloads) |
 
 **Context menu** (long-press OK or press *Menu* on any item):
 
@@ -56,6 +58,7 @@ The session stays signed in and renews itself. *Switch profile* and *Sign out* a
 - *Add to / Remove from Silo Watchlist*.
 - *Mark as watched / unwatched*.
 - *Go to series* (on episodes).
+- *Download...* (films and episodes, when the server allows downloads).
 
 Watched ticks, resume points and progress go back to Silo while you watch. The other Silo apps pick up where Kodi left off, and the other way round.
 
@@ -103,6 +106,19 @@ The Watchlist and Favorites order is remembered. It's also under **Settings → 
 - **Server conversion as a fallback.** When the original can't be sent as is, Silo converts it and Granary plays that HLS stream instead. Causes include: above *Maximum resolution*, an admin bitrate limit, remote access caps, or AV1 (the 2019 Shield has no AV1 decoder).
 - **External subtitles** (`.srt`/`.ass` files next to the video on the server) are added to the subtitle list automatically.
 
+## Downloads
+
+Choose *Download...* in a film's or episode's menu. Granary asks for the version, then the quality (only when the server is allowed to convert), and the first time, a folder: internal storage, a USB drive or a network share. Change it under **Settings → Playback → Downloads**.
+
+- The transfer runs in the background and pauses while you're watching something.
+- Interrupted transfers carry on where they stopped (local folders).
+- External subtitles are saved next to the video.
+- Converted copies show *preparing* in **Downloads** until the server has made them.
+- Downloaded titles play from the file, with no server needed. The resume point goes back to Silo when the server can be reached again.
+- *Delete download* removes the file and the server's record. A download the server withdraws is deleted too.
+
+Leave room on the Shield: a 4K original can be 50 GB or more.
+
 ## Settings
 
 | Section | Setting | Default |
@@ -116,6 +132,7 @@ The Watchlist and Favorites order is remembered. It's also under **Settings → 
 | | Audio language: profile / ask | profile |
 | | Subtitles: profile / ask | profile |
 | | Load external subtitle files | on |
+| Playback → Downloads | Download folder | asked on first download |
 | Playback → Device (advanced) | Allow server conversion | on |
 | | Device plays HDR10/HLG, Dolby Vision, AV1 | on, on, off |
 | Interface | Watchlist order, Favorites order | date added, newest first |
@@ -150,11 +167,11 @@ Behind it is a small web service on Vercel (`relay/`, at https://granary-report.
 
 ## Not included (yet)
 
-- Music, audiobooks, ebooks, manga, live TV, Watch Together, downloads.
+- Music, audiobooks, ebooks, manga, live TV, Watch Together.
+- Downloading a whole season at once.
 - Skip intro/credits markers and trickplay thumbnails.
 - Watchlist entries for titles that aren't in your library (Silo keeps these separately, by TMDB id).
 - Multi-part movies (CD1/CD2): only the first part plays.
-- An add-on repository for automatic updates: install new zips by hand.
 
 ## Development
 

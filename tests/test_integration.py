@@ -684,6 +684,193 @@ class GranaryEndToEnd(unittest.TestCase):
             st = ku.state()
             st.update(profile_id=self.profile, profile_name="Tester", profile_token=None)
 
+    # ------------------------------------------------------------ calendar
+    def test_41_calendar(self):
+        run("calendar", start="2021-01-05")
+        lbls = labels()
+        self.assertTrue(lbls[0].startswith("[B]Show:[/B] Everything"), lbls)
+        self.assertIn("Earlier", lbls[1])
+        ep = [lbl for lbl in lbls if "S01E01" in lbl]
+        self.assertEqual(len(ep), 1, lbls)
+        self.assertIn("Sample Show · S01E01 · Episode 1 of Season 1", ep[0])
+        self.assertIn("Series premiere", ep[0])
+        self.assertIn("Mon 11 Jan", ep[0])
+        url, li, folder = find("S01E01")
+        self.assertTrue(folder)
+        self.assertEqual(params_of(url), {"action": "seasons", "id": "series-tvdb-900003"})
+        self.assertIn("start=2021-01-19", find("Later")[0])
+        # The filter is remembered: My Watchlist is empty here.
+        answer(3)
+        run("calendar_filter")
+        self.assertEqual(xbmcaddon.SETTINGS["calendar_filter"], "3")
+        try:
+            run("calendar", start="2021-01-05")
+            self.assertTrue(labels()[0].endswith("My Watchlist"))
+            self.assertTrue(any(lbl.startswith("Nothing on the calendar") for lbl in labels()))
+        finally:
+            xbmcaddon.SETTINGS["calendar_filter"] = "0"
+
+    # ------------------------------------------------------------ downloads
+    def _downloads_on(self):
+        from granary import downloads
+        client = ku.client()
+        cap = downloads.capability(client, refresh=True)
+        if not cap.get("allowed"):
+            self.skipTest("downloads are not enabled on the test server (tools/silo-test-server.sh enables them)")
+        # Start clean: no entries for this test device, here or on the server.
+        for row in client.list_downloads():
+            client.delete_download(row["id"])
+        downloads.Index().change(lambda entries: entries.clear())
+        return downloads
+
+    def _worker(self, downloads, rounds=1):
+        xbmc.Player.playing = False
+        w = downloads.Worker(xbmc.Monitor(), xbmc.Player())
+        for _ in range(rounds):
+            w.step()
+        return w
+
+    def test_50_download_play_and_delete(self):
+        downloads = self._downloads_on()
+        folder = tempfile.mkdtemp(prefix="granary-dl-")
+        xbmcaddon.SETTINGS["download_path"] = folder
+        try:
+            run()
+            self.assertIn("Downloads", labels())
+            # The context menu offers it; one version, so only the quality is asked.
+            run("catalog", type="movie", sort="title")
+            menu = [m[0] for m in find("Multi Track Film")[1].menu]
+            self.assertIn("Download...", menu)
+            answer(0)                                  # Original quality
+            run("download", id="movie-tmdb-900004")
+            entries = downloads.Index().read()
+            self.assertEqual(len(entries), 1)
+            entry = list(entries.values())[0]
+            self.assertEqual(entry["play_id"], "movie-tmdb-900004")
+            self.assertEqual(entry["quality"], "original")
+            run("downloads")
+            self.assertIn("Multi Track Film (2018)", labels()[0])
+
+            self._worker(downloads)
+            entry = downloads.Index().read()[entry["id"]]
+            self.assertEqual(entry["status"], "completed", entry)
+            self.assertTrue(os.path.exists(entry["path"]), entry)
+            self.assertTrue(entry["path"].endswith(".mkv"))
+            self.assertEqual(os.path.getsize(entry["path"]), entry["size"])
+            self.assertFalse(os.path.exists(entry["path"] + ".part"))
+            # The external subtitle sits next to the file, named for Kodi to find.
+            self.assertEqual(len(entry["subtitles"]), 1, entry)
+            self.assertTrue(entry["subtitles"][0].endswith(".en.srt"), entry["subtitles"])
+            with open(entry["subtitles"][0]) as fh:
+                self.assertIn("Hello from an external subtitle", fh.read())
+            # Silo knows this Kodi has it.
+            remote = {r["id"]: r for r in ku.client().list_downloads()}
+            self.assertEqual(remote[entry["id"]]["status"], "completed")
+
+            # Listed as playable; plays the local file and reports progress afterwards.
+            run("downloads")
+            url, li, folder_ = find("Multi Track Film")
+            self.assertEqual(li.getProperty("IsPlayable"), "true")
+            answer(1)                                  # play from beginning, if asked
+            run(**params_of(url))
+            ok, li = xbmcplugin.RESOLVED[-1]
+            self.assertTrue(ok)
+            self.assertEqual(li.path, entry["path"])
+            player = service.GranaryPlayer()
+            xbmc.Player.file, xbmc.Player.playing, xbmc.Player.position, xbmc.Player.TOTAL = \
+                entry["path"], True, 12.0, 30.0
+            player.onAVStarted()
+            self.assertTrue(player.session and player.session.local)
+            player.sample()
+            xbmc.Player.playing = False
+            player.onPlayBackStopped()
+            detail = admin_call("GET", "/catalog/items/movie-tmdb-900004", token=self.token, profile=self.profile)
+            pos = (detail.get("user_data") or {}).get("position_seconds") or detail.get("position_seconds")
+            self.assertAlmostEqual(float(pos or 0), 12.0, delta=1.5)
+
+            answer(True)
+            run("download_delete", id=entry["id"])
+            self.assertEqual(downloads.Index().read(), {})
+            self.assertFalse(os.path.exists(entry["path"]))
+            self.assertFalse(os.path.exists(entry["subtitles"][0]))
+            self.assertNotIn(entry["id"], {r["id"] for r in ku.client().list_downloads()})
+        finally:
+            xbmcaddon.SETTINGS["download_path"] = ""
+            shutil.rmtree(folder, ignore_errors=True)
+            for cid in ("movie-tmdb-900004",):
+                try:
+                    admin_call("DELETE", "/progress/%s/position" % cid, token=self.token, profile=self.profile)
+                except Exception:  # noqa: BLE001
+                    pass
+
+    def test_51_download_resumes_and_waits_while_watching(self):
+        downloads = self._downloads_on()
+        folder = tempfile.mkdtemp(prefix="granary-dl-")
+        xbmcaddon.SETTINGS["download_path"] = folder
+        try:
+            answer(1, 0)                               # 1080p version of the Standard edition, original
+            run("download", id="movie-tmdb-900001")
+            entry = list(downloads.Index().read().values())[0]
+            # While a video plays, nothing is fetched.
+            xbmc.Player.playing = True
+            w = downloads.Worker(xbmc.Monitor(), xbmc.Player())
+            w.step()
+            xbmc.Player.playing = False
+            entry = downloads.Index().read()[entry["id"]]
+            self.assertTrue(entry.get("paused"))
+            self.assertFalse(entry.get("bytes"))
+            # An interrupted transfer continues from where it stopped.
+            client = ku.client()
+            resp = client.open_download(entry["id"])
+            name = downloads.filename_from_headers(resp.headers, "x")
+            full = resp.read()
+            resp.close()
+            path = os.path.join(folder, name)
+            with open(path + ".part", "wb") as fh:
+                fh.write(full[:1000])
+            downloads.Index().update(entry["id"], path=path, status="ready")
+            self._worker(downloads)
+            entry = downloads.Index().read()[entry["id"]]
+            self.assertEqual(entry["status"], "completed")
+            with open(entry["path"], "rb") as fh:
+                self.assertEqual(fh.read(), full)
+            downloads.delete(client, entry["id"], ask=False)
+        finally:
+            xbmcaddon.SETTINGS["download_path"] = ""
+            shutil.rmtree(folder, ignore_errors=True)
+
+    def test_52_converted_download(self):
+        downloads = self._downloads_on()
+        folder = tempfile.mkdtemp(prefix="granary-dl-")
+        xbmcaddon.SETTINGS["download_path"] = folder
+        try:
+            presets = [o["preset"] for o in downloads.capability(ku.client())["options"]]
+            if "2mbps" not in presets:
+                self.skipTest("the server offers no 2 Mbps conversion")
+            answer(presets.index("2mbps"))
+            run("download", id="movie-tmdb-900002")
+            entry = list(downloads.Index().read().values())[0]
+            self.assertEqual(entry["quality"], "2mbps")
+            # Converting takes a while (unless the server kept an earlier conversion).
+            self.assertIn(entry["status"], ("preparing", "ready"))
+            run("downloads")
+            if entry["status"] == "preparing":
+                self.assertIn("Silo is", labels()[0])
+            self.assertEqual(find("Another Film")[1].getProperty("IsPlayable"), "false")
+            deadline = time.time() + 120
+            while time.time() < deadline:
+                self._worker(downloads)
+                entry = downloads.Index().read()[entry["id"]]
+                if entry["status"] == "completed":
+                    break
+                time.sleep(3)
+            self.assertEqual(entry["status"], "completed", entry)
+            self.assertTrue(os.path.getsize(entry["path"]) > 0)
+            downloads.delete(ku.client(), entry["id"], ask=False)
+        finally:
+            xbmcaddon.SETTINGS["download_path"] = ""
+            shutil.rmtree(folder, ignore_errors=True)
+
     def test_40_token_refresh(self):
         st = ku.state()
         st.update(access_token="expired-garbage")

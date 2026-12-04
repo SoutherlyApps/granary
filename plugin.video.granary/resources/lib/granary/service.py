@@ -21,7 +21,11 @@ def _base(url):
 
 class Session(object):
     def __init__(self, pending):
-        self.id = pending["session_id"]
+        # A downloaded file played from this Kodi has no Silo session; its
+        # progress is sent with /sync/progress when it stops.
+        self.local = bool(pending.get("local"))
+        self.download_id = pending.get("download_id")
+        self.id = pending.get("session_id")
         self.content_id = pending.get("content_id")
         self.offset = float(pending.get("timeline_offset") or 0)
         self.duration = float(pending.get("duration") or 0)
@@ -71,6 +75,11 @@ class GranaryPlayer(xbmc.Player):
         t = self._now()
         if t is not None:
             s.position = t + s.offset
+        if s.local and not s.duration:
+            try:
+                s.duration = float(self.getTotalTime() or 0)
+            except RuntimeError:
+                pass
 
     def report(self, force=False):
         with self.lock:
@@ -81,6 +90,8 @@ class GranaryPlayer(xbmc.Player):
                 return
             self.sample()
             s.last_report = time.time()
+            if s.local:
+                return
             seq, pos, paused = s.next_seq(), s.position, s.paused
         try:
             self._client().playback_progress(s.id, seq, pos, paused)
@@ -104,6 +115,16 @@ class GranaryPlayer(xbmc.Player):
             if ended and s.duration:
                 s.position = s.duration
             seq, pos = s.next_seq(), s.position
+        if s.local:
+            duration = s.duration
+            try:
+                duration = duration or self.getTotalTime()
+            except RuntimeError:
+                pass
+            from granary import downloads
+            downloads.queue_progress(s.content_id, pos, duration, s.download_id)
+            ku.debug("downloaded file stopped at %.1f" % pos)
+            return
         try:
             self._client().playback_stop(s.id, str(uuid.uuid4()), seq, pos, False)
             ku.debug("stopped session %s at %.1f" % (s.id, pos))
@@ -237,6 +258,8 @@ def run():
     ku.log("service started (v%s)" % ku.version())
     monitor = xbmc.Monitor()
     player = GranaryPlayer()
+    from granary import downloads
+    downloads.Worker(monitor, player).start()
     debug_check_at = time.time() + 15  # let Kodi finish starting up
     while not monitor.abortRequested():
         if debug_check_at and time.time() >= debug_check_at:

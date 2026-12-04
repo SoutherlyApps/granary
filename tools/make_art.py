@@ -200,10 +200,29 @@ def _key(d):
     d.rectangle([620, 500, 680, 600], fill=W)
 
 
+def _calendar(d):
+    d.rounded_rectangle([200, 250, 824, 820], radius=50, fill=W)
+    d.rounded_rectangle([200, 250, 824, 400], radius=50, fill=SUN)
+    d.rectangle([200, 350, 824, 400], fill=SUN)
+    for x in (330, 694):
+        d.rounded_rectangle([x - 28, 190, x + 28, 320], radius=28, fill=W)
+    for row in range(3):
+        for col in range(4):
+            x, y = 270 + col * 130, 460 + row * 110
+            d.rounded_rectangle([x, y, x + 84, y + 70], radius=12, fill=TOP if (row, col) != (1, 2) else BOTTOM)
+
+
+def _download(d):
+    d.rectangle([462, 190, 562, 520], fill=W)
+    d.polygon([(320, 480), (704, 480), (512, 690)], fill=W)
+    d.rounded_rectangle([212, 740, 812, 810], radius=35, fill=SUN)
+
+
 MENU = {"home": _house, "continue": _resume, "movies": _film, "tv": _tv, "favorites": _heart,
         "watchlist": _bookmark, "libraries": _shelves, "search": _search, "profile": _person,
         "settings": _gear, "report": _warning, "recent": _new, "unwatched": _unwatched,
-        "genres": _tags, "nextup": _next, "sort": _sort, "signin": _key}
+        "genres": _tags, "nextup": _next, "sort": _sort, "signin": _key,
+        "calendar": _calendar, "downloads": _download}
 
 
 def menu_icons():

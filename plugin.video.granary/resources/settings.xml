@@ -107,6 +107,18 @@
                     <control type="toggle"/>
                 </setting>
             </group>
+            <group id="3" label="30240">
+                <setting id="download_path" type="path" label="30241" help="30242">
+                    <level>0</level>
+                    <default/>
+                    <constraints>
+                        <sources><source>files</source></sources>
+                        <writable>true</writable>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <control type="button" format="path"><heading>30241</heading></control>
+                </setting>
+            </group>
             <group id="2" label="30220">
                 <setting id="allow_transcode" type="boolean" label="30221" help="30222">
                     <level>1</level>
@@ -188,6 +200,11 @@
                         </options>
                     </constraints>
                     <control type="list" format="string"/>
+                </setting>
+                <setting id="calendar_filter" type="integer" label="30318">
+                    <level>4</level>
+                    <default>0</default>
+                    <control type="edit" format="integer"/>
                 </setting>
                 <setting id="show_flags" type="boolean" label="30314" help="30315">
                     <level>0</level>

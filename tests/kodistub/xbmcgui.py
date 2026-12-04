@@ -65,6 +65,9 @@ class Dialog(object):
         labels = [(i.label, i.label2) if isinstance(i, ListItem) else (i, "") for i in items]
         return _answer("select", (heading, labels, preselect), preselect if preselect >= 0 else 0)
 
+    def browse(self, type_, heading, shares, *a, **k):
+        return _answer("browse", heading, "")
+
     def contextmenu(self, items):
         return _answer("contextmenu", list(items), 0)
 

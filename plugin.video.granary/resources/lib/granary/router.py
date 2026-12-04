@@ -25,6 +25,8 @@ class Ctx(object):
         extra = argv[3] if len(argv) > 3 else ""
         self.kodi_resume = True if extra == "resume:true" else False if extra == "resume:false" else None
         self.client = ku.client()
+        from granary import downloads
+        items.OFFER_DOWNLOAD = downloads.allowed_cached(self.client.state)
 
     def p(self, key, default=None):
         return self.params.get(key, default)
@@ -32,6 +34,10 @@ class Ctx(object):
 
 # ------------------------------------------------------------------ listing helpers
 def _finish(ctx, entries, content="videos", sort=False, cache=False, category=None):
+    # Kodi keeps a view per folder address, and every next page has a new
+    # one (its cursor), so it would open in the default view. Keep the view
+    # of the page we come from.
+    keep_view = ku.current_view_id() if (ctx.p("cursor") or ctx.p("start")) else None
     if category:
         xbmcplugin.setPluginCategory(ctx.handle, category)
     xbmcplugin.setContent(ctx.handle, content)
@@ -43,6 +49,8 @@ def _finish(ctx, entries, content="videos", sort=False, cache=False, category=No
     else:
         xbmcplugin.addSortMethod(ctx.handle, xbmcplugin.SORT_METHOD_UNSORTED)
     xbmcplugin.endOfDirectory(ctx.handle, succeeded=True, cacheToDisc=cache)
+    if keep_view:
+        xbmc.executebuiltin("Container.SetViewMode(%d)" % keep_view)
 
 
 def _content_for(item_list):
@@ -98,9 +106,14 @@ def root(ctx):
         items.folder_item("TV Shows", "shows_menu", "DefaultTVShows.png"),
         items.folder_item("Favorites", "favorites", "DefaultFavourites.png", "Your Silo Favorites."),
         items.folder_item("Watchlist", "watchlist", "DefaultPlaylist.png", "Your Silo Watchlist."),
+        items.folder_item("Calendar", "calendar", "calendar", "Episodes airing and films coming out at home."),
         items.folder_item("Libraries", "libraries", "DefaultVideoPlaylists.png"),
         items.folder_item("Search", "search", "DefaultAddonsSearch.png"),
     ]
+    from granary import downloads
+    if downloads.capability(ctx.client).get("allowed") or downloads.Index().read():
+        entries.append(items.folder_item("Downloads", "downloads", "downloads",
+                                         "Films and episodes saved on this Kodi."))
     entries.append(items.folder_item("Switch profile (%s)" % who if who else "Switch profile", "profile",
                                      "DefaultUser.png"))
     entries.append(items.folder_item("Settings", "settings", "DefaultAddonProgram.png"))
@@ -387,6 +400,69 @@ def search(ctx):
     _finish(ctx, entries, _content_for(lst), category="Search: %s" % query)
 
 
+# ------------------------------------------------------------------ calendar
+def calendar(ctx):
+    import datetime
+    from granary import agenda
+    entries, first, last, label = agenda.listing(ctx.client, ctx.p("start"))
+    head = items.folder_item("[B]Show:[/B] %s" % label, "calendar_filter", "sort",
+                             "Choose which shows and films the calendar lists.")
+    head[1].setProperty("SpecialSort", "top")
+    earlier = items.folder_item("[B]« Earlier[/B]", "calendar", "calendar",
+                                start=(first - datetime.timedelta(days=agenda.DAYS)).isoformat())
+    earlier[1].setProperty("SpecialSort", "top")
+    if not entries:
+        entries = [items.folder_item("Nothing on the calendar from %s to %s" % (
+            first.strftime("%d %b"), last.strftime("%d %b")), "calendar", "calendar", start=first.isoformat())]
+    later = items.next_page("calendar", label="Later",
+                            start=(first + datetime.timedelta(days=agenda.DAYS)).isoformat())
+    _finish(ctx, [head, earlier] + entries + [later], "videos",
+            category="Calendar - %s" % label)
+
+
+def choose_calendar_filter():
+    from granary import agenda
+    idx = xbmcgui.Dialog().select("Calendar shows", [lbl for lbl, _ in agenda.FILTERS],
+                                  preselect=ku.setting_int("calendar_filter", 0))
+    if idx >= 0:
+        ku.set_setting("calendar_filter", str(idx))
+        xbmc.executebuiltin("Container.Refresh")
+
+
+# ------------------------------------------------------------------ downloads
+def downloads_list(ctx):
+    from granary import downloads
+    entries = []
+    rows = sorted(downloads.Index().read().values(), key=lambda e: -float(e.get("added") or 0))
+    for e in rows:
+        built = items.build(dict(e.get("item") or {}, content_id=e.get("play_id")), ctx.client, cc=False)
+        if not built:
+            continue
+        _, li, _ = built
+        status = downloads.status_text(e)
+        if status:
+            li.setLabel("%s  [COLOR FFB8B0A0][LIGHT]%s[/LIGHT][/COLOR]" % (li.getLabel(), status))
+            li.getVideoInfoTag().setTitle("%s  [COLOR FFB8B0A0][LIGHT]%s[/LIGHT][/COLOR]" % (
+                e.get("title") or "", status))
+        plot = " · ".join(x for x in (e.get("version"), downloads.QUALITY_NAMES.get(e.get("quality"))
+                                      or "Converted (%s)" % e.get("quality")) if x)
+        tag = li.getVideoInfoTag()
+        tag.setPlot("%s\n\n%s" % (plot, (e.get("item") or {}).get("overview") or ""))
+        menu = [("Delete download", items.run_plugin(action="download_delete", id=e["id"])),
+                ("Refresh", "Container.Refresh")]
+        li.addContextMenuItems(menu, replaceItems=True)
+        if e.get("status") == downloads.DONE:
+            li.setProperty("IsPlayable", "true")
+            entries.append((items.url(action="play_download", id=e["id"]), li, False))
+        else:
+            li.setProperty("IsPlayable", "false")
+            entries.append((items.url(action="downloads"), li, False))
+    if not entries:
+        entries.append(items.folder_item("No downloads yet: choose Download... in a film's or episode's menu",
+                                         "downloads", "downloads"))
+    _finish(ctx, entries, "videos", category="Downloads")
+
+
 # ------------------------------------------------------------------ actions (RunPlugin)
 def set_flag(ctx, kind):
     cid, on = ctx.p("id"), ctx.p("on") == "1"
@@ -400,6 +476,11 @@ def set_flag(ctx, kind):
     xbmc.executebuiltin("Container.Refresh")
 
 
+def play_download(ctx):
+    from granary import downloads
+    downloads.play(ctx.handle, ctx.client, ctx.p("id"), kodi_resume=ctx.kodi_resume)
+
+
 def play(ctx):
     from granary import player
     player.play(ctx.handle, ctx.p("id"), ask=ctx.p("ask") == "1", start=ctx.p("start"),
@@ -411,9 +492,10 @@ ROUTES = {
     "movies_menu": movies_menu, "shows_menu": shows_menu, "catalog": catalog, "genres": genres,
     "libraries": libraries, "seasons": seasons, "episodes": episodes, "boxset": boxset,
     "favorites": favorites, "watchlist": watchlist, "search": search, "play": play,
+    "calendar": calendar, "downloads": downloads_list, "play_download": play_download,
 }
 
-NO_LISTING = ("play", "favorite", "watchlist_set", "watched")
+NO_LISTING = ("play", "play_download", "favorite", "watchlist_set", "watched")
 
 
 def run(argv):
@@ -423,7 +505,7 @@ def run(argv):
 
     # Menu entries that open dialogs: close the (empty) listing first.
     if action in ("login", "logout", "profile", "settings", "sort", "report", "debug_off",
-                  "check_updates"):
+                  "check_updates", "calendar_filter", "download", "download_delete"):
         _end_if_listing(ctx)
         if action == "report":
             from granary import report
@@ -436,6 +518,15 @@ def run(argv):
             report.turn_off_debug()
         elif action == "sort":
             choose_sort(ctx)
+        elif action == "calendar_filter":
+            choose_calendar_filter()
+        elif action == "download":
+            from granary import downloads
+            downloads.add(ctx.client, ctx.p("id"))
+        elif action == "download_delete":
+            from granary import downloads
+            downloads.delete(ctx.client, ctx.p("id"))
+            xbmc.executebuiltin("Container.Refresh")
         elif action == "login":
             signin.login()
         elif action == "logout":

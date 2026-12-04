@@ -250,6 +250,22 @@ msgctxt "#30317"
 msgid "Gives the skin each title's studio, which many skins show as a logo (A24, Pixar ...)."
 msgstr ""
 
+msgctxt "#30318"
+msgid "Calendar filter"
+msgstr ""
+
+msgctxt "#30240"
+msgid "Downloads"
+msgstr ""
+
+msgctxt "#30241"
+msgid "Download folder"
+msgstr ""
+
+msgctxt "#30242"
+msgid "Where downloaded films and episodes are saved: internal storage, a USB drive or a network share. Asked the first time you download."
+msgstr ""
+
 msgctxt "#30320"
 msgid "Date added (newest first)"
 msgstr ""

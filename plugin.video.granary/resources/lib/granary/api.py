@@ -232,7 +232,7 @@ class SiloClient(object):
         The token is only ever sent to the configured server."""
         if not url.startswith(self.server + "/"):
             raise SiloError(0, "foreign_url", "Refusing to send credentials to another host")
-        hdrs = {"User-Agent": USER_AGENT}
+        hdrs = {"User-Agent": USER_AGENT, "X-Silo-Device-Id": self.state.get("device_id")}
         hdrs.update(self.auth_headers())
         req = request.Request(url, headers=hdrs)
         try:
@@ -408,6 +408,76 @@ class SiloClient(object):
         if sequence is not None and position is not None:
             body.update(sequence=int(sequence), position=float(max(position, 0)), is_paused=bool(paused))
         return self.call("DELETE", "/playback/%s" % q(session_id), body=body)
+
+
+    # ---------------------------------------------------------------- calendar
+    def calendar(self, start, end, filter_=None, timezone=None):
+        """Episodes airing and films released (at home) between two local days."""
+        return self.get("/calendar", start=start, end=end, filter=filter_, timezone=timezone) or {}
+
+    # ---------------------------------------------------------------- downloads
+    # Managed (device) downloads: X-Silo-Device-Id, sent on every request,
+    # makes them this Kodi's entries.
+    def download_capability(self):
+        return self.get("/capabilities/downloads") or {}
+
+    def create_download(self, body):
+        return self.call("POST", "/downloads", body=body) or {}
+
+    def list_downloads(self):
+        out, cursor = [], None
+        while True:
+            page = self.get("/downloads", limit=100, cursor=cursor) or {}
+            out += page.get("items") or []
+            info = page.get("page") or {}
+            cursor = info.get("next_cursor")
+            if not info.get("has_more") or not cursor:
+                return out
+
+    def report_download(self, download_id, status, revision, updated_at):
+        return self.call("PATCH", "/downloads/%s" % q(download_id),
+                         body={"status": status, "revision": int(revision), "updated_at": updated_at})
+
+    def delete_download(self, download_id):
+        return self.call("DELETE", "/downloads/%s" % q(download_id))
+
+    def prepare_download(self, download_id):
+        return self.call("POST", "/downloads/%s/prepare" % q(download_id), body={})
+
+    def download_manifest(self, download_id):
+        return self.get("/downloads/%s/manifest" % q(download_id)) or {}
+
+    def open_download(self, download_id, offset=0):
+        """The download's bytes as an open HTTP response, from byte `offset`
+        (a 206 when the server honours the range). Raises SiloError."""
+        url = self.server + API + "/downloads/%s/file" % q(download_id)
+        for attempt in (0, 1):
+            if self._expiring():
+                self.refresh()
+            hdrs = {"User-Agent": USER_AGENT, "X-Silo-Device-Id": self.state.get("device_id"),
+                    "X-Silo-Device-Name": self.device_name, "X-Silo-Device-Platform": "kodi"}
+            hdrs.update(self.auth_headers())
+            if offset:
+                hdrs["Range"] = "bytes=%d-" % offset
+            try:
+                return request.urlopen(request.Request(url, headers=hdrs), timeout=60, context=self._ctx)
+            except urlerror.HTTPError as exc:
+                if exc.code == 401 and attempt == 0 and self.state.get("refresh_token"):
+                    self.refresh()
+                    continue
+                code = ""
+                try:
+                    payload = json.loads(exc.read().decode("utf-8"))
+                    code = (payload.get("type") or payload.get("code") or "").rsplit("/", 1)[-1]
+                except (ValueError, AttributeError):
+                    pass
+                raise SiloError(exc.code, code, str(exc))
+            except (urlerror.URLError, OSError) as exc:
+                raise SiloError(0, "network", str(getattr(exc, "reason", exc)))
+
+    def sync_progress(self, items):
+        """Offline progress: [{media_item_id, position_ms, duration_ms, updated_at}]."""
+        return self.call("POST", "/sync/progress", body={"items": items}) or {}
 
 
 def q(value):
