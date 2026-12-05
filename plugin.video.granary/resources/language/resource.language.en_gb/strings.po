@@ -511,7 +511,7 @@ msgid "Tick titles watched on Trakt"
 msgstr ""
 
 msgctxt "#30608"
-msgid "Puts a green tick after films, series, seasons and episodes you've watched on Trakt, everywhere in Granary. A series or season gets it once every aired episode is watched."
+msgid "Puts a green mark after films, series, seasons and episodes you've watched on Trakt, everywhere in Granary. A series or season gets it once every aired episode is watched."
 msgstr ""
 
 msgctxt "#30609"
@@ -532,4 +532,32 @@ msgstr ""
 
 msgctxt "#30611"
 msgid "Trakt shows what you're watching, keeps where you stopped for its Continue Watching, and counts a play at the end (80%, or stopping in the end credits). Sent when the internet is back if it's down. Turn off scrobbling in the Trakt add-on (script.trakt) if you use it, so plays aren't counted twice."
+msgstr ""
+
+msgctxt "#30612"
+msgid "Notify when scrobbling"
+msgstr ""
+
+msgctxt "#30613"
+msgid "A short notification when Trakt hears that you started watching, and when you stop (watched, or the position it saved). Also when Trakt can't be reached and the stop is kept for later."
+msgstr ""
+
+msgctxt "#30614"
+msgid "Watched mark"
+msgstr ""
+
+msgctxt "#30615"
+msgid "What goes after a title watched on Trakt. The tick shows as an empty box in skins whose font doesn't have it."
+msgstr ""
+
+msgctxt "#30616"
+msgid "Green dot"
+msgstr ""
+
+msgctxt "#30617"
+msgid "Tick (not in every skin's font)"
+msgstr ""
+
+msgctxt "#30618"
+msgid "Text: [Seen]"
 msgstr ""

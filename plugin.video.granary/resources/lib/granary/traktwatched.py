@@ -19,7 +19,19 @@ from granary import library, trakt
 
 CHECK_EVERY = 300
 SEASONS_TTL = 12 * 3600
-TICK = "  [COLOR FF6FD08C]✓[/COLOR]"
+GREEN = "FF6FD08C"
+# Settings > Trakt > Watched mark. The dot (U+2022) is in every Western
+# font; the tick (U+2713) isn't in every skin's font (an empty box there).
+MARKS = ["  [COLOR %s]\u2022[/COLOR]" % GREEN, "  [COLOR %s]\u2713[/COLOR]" % GREEN,
+         "  [COLOR %s][LIGHT][Seen][/LIGHT][/COLOR]" % GREEN]
+
+
+def mark():
+    i = ku.setting_int("trakt_mark_style", 0)
+    return MARKS[i] if 0 <= i < len(MARKS) else MARKS[0]
+
+
+TICK = MARKS[1]   # the tick itself, for tests
 
 
 def _path(name):

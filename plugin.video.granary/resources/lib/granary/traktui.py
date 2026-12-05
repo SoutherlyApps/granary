@@ -291,8 +291,8 @@ def grey_entry(kind, media, today, can_request, watched=False):
         note = (media.get("status") or "").replace("_", " ")
     tick = ""
     if watched:
-        from granary.traktwatched import TICK
-        tick = TICK
+        from granary.traktwatched import mark
+        tick = mark()
     shown = "[COLOR %s]%s%s[/COLOR]%s" % (GREY, label, "  -  " + note if note else "", tick)
     li = xbmcgui.ListItem(shown, offscreen=True)
     tag = li.getVideoInfoTag()

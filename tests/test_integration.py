@@ -1263,7 +1263,9 @@ class GranaryEndToEnd(unittest.TestCase):
             self.assertIn("Future Film (2099)  -  out 14 Mar 2099", got[1])
             self.assertTrue(got[1].startswith("[COLOR"))
             self.assertTrue(got[2].startswith("[COLOR") and "Missing Classic (1999)" in got[2])
-            tick = "  [COLOR FF6FD08C]\u2713[/COLOR]"
+            from granary import traktwatched
+            tick = traktwatched.mark()
+            self.assertEqual(tick, "  [COLOR FF6FD08C]\u2022[/COLOR]")      # a dot: in every skin's font
             self.assertTrue(got[2].endswith(tick))                  # watched on Trakt, not on Silo
             self.assertTrue(got[3].startswith("Pcm Film (2015)"))     # a year off
             self.assertTrue(got[4].startswith("Sample Film (2020)" + tick))   # watched on Trakt
@@ -1400,7 +1402,16 @@ class GranaryEndToEnd(unittest.TestCase):
             xbmcaddon.SETTINGS["trakt_watched_mark"] = "false"
             run("catalog", type="movie")
             self.assertEqual(find("Sample Film")[1].getLabel().split("  ")[0], "Sample Film (2020)")
-            self.assertNotIn("\u2713", find("Sample Film")[1].getLabel())
+            self.assertNotIn("\u2022", find("Sample Film")[1].getLabel())
+            # The tick, or text, instead of the dot.
+            xbmcaddon.SETTINGS["trakt_watched_mark"] = "true"
+            xbmcaddon.SETTINGS["trakt_mark_style"] = "1"
+            run("catalog", type="movie")
+            self.assertTrue(find("Sample Film")[1].getLabel().endswith("[COLOR FF6FD08C]\u2713[/COLOR]"))
+            xbmcaddon.SETTINGS["trakt_mark_style"] = "2"
+            run("catalog", type="movie")
+            self.assertIn("[Seen]", find("Sample Film")[1].getLabel())
+            xbmcaddon.SETTINGS.pop("trakt_mark_style")
             xbmcaddon.SETTINGS["trakt_watched_mark"] = "true"
 
             # My lists and liked lists.

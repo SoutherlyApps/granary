@@ -203,9 +203,9 @@ def build(item, client, show_series=False, extra_plot=None, cc=True):
     if cc and TRAKT_MARK and t in ("movie", "series", "season", "episode"):
         try:
             if TRAKT_MARK(item):
-                from granary.traktwatched import TICK
-                label += TICK
-                title += TICK
+                from granary.traktwatched import mark
+                label += mark()
+                title += mark()
         except Exception as exc:  # noqa: BLE001 - the tick is cosmetic; never break a list for it
             ku.log("trakt tick skipped: %s" % exc)
     if cc and t in PLAYABLE and has_subtitles(item) and ku.setting_bool("show_cc"):

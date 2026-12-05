@@ -109,6 +109,29 @@ class Sending(Base):
         self.assertFalse(os.path.exists(path))
         del traktwatched
 
+    def test_notifications_when_switched_on(self):
+        import xbmcgui
+        del xbmcgui.NOTIFICATIONS[:]
+        info = scrobble.info_from_detail(FILM)
+        self.s.start(info, 10.0)
+        self.s.wait()
+        self.assertEqual(xbmcgui.NOTIFICATIONS, [])                     # off by default
+        xbmcaddon.SETTINGS["trakt_scrobble_notify"] = "true"
+        try:
+            self.s.start(info, 10.0)
+            self.s.pause(info, 20.0)
+            self.s.stop(info, 43.0)
+            self.s.stop(info, 100.0)
+            self.s.wait()
+            fake_trakt.STATE.fail_with = 503
+            self.s.stop(info, 50.0)
+            self.s.wait()
+        finally:
+            xbmcaddon.SETTINGS.pop("trakt_scrobble_notify", None)
+        self.assertEqual([m for _, m in xbmcgui.NOTIFICATIONS],
+                         ["Trakt: Watching The Odyssey", "Trakt: The Odyssey saved at 43%",
+                          "Trakt: The Odyssey watched", "Trakt: Couldn't reach Trakt: kept to send later"])
+
     def test_already_scrobbled_is_fine(self):
         fake_trakt.STATE.conflict = True
         self.s.stop(scrobble.info_from_detail(FILM), 95.0)

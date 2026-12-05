@@ -27,6 +27,12 @@ RETRY_EVERY = 120           # seconds between tries to send saved stops
 QUEUE_FILE = "trakt_scrobble_queue.json"
 
 
+def notify(msg):
+    """Settings > Trakt > Notify when scrobbling (off by default)."""
+    if ku.setting_bool("trakt_scrobble_notify", False):
+        ku.notify("Trakt: " + msg, ms=3000)
+
+
 def enabled():
     if not ku.setting_bool("trakt_scrobble", True):
         return False
@@ -192,10 +198,16 @@ class Scrobbler(object):
             self.log("trakt scrobble %s failed for %s at %.0f%%: %s" % (action, what, progress, exc.friendly))
             if action == "stop" and exc.status in (0, 429, 500, 502, 503, 504, 520, 521, 522):
                 self._save({"info": info, "progress": progress, "at": at})
+                notify("Couldn't reach Trakt: kept to send later")
             return
         except trakt.NotConfigured:
             return
         self.log("trakt scrobble %s: %s at %.0f%% (%s)" % (action, what, progress, reply.get("action") or "ok"))
+        if action == "start":
+            notify("Watching %s" % self._name(info))
+        elif action == "stop":
+            notify("%s %s" % (self._name(info), "watched" if reply.get("action") == "scrobble"
+                                                else "saved at %.0f%%" % progress))
         if action == "stop" and progress >= WATCHED_AT:
             self._watched_changed()
 
@@ -245,6 +257,13 @@ class Scrobbler(object):
             return self.silo_factory()
         except Exception:  # noqa: BLE001
             return None
+
+    @staticmethod
+    def _name(info):
+        info = info or {}
+        if info.get("media_type") == "episode":
+            return "%s %sx%02d" % (info.get("series_title") or "?", info.get("season"), int(info.get("episode") or 0))
+        return info.get("title") or "?"
 
     @staticmethod
     def _what(info):
