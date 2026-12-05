@@ -376,6 +376,11 @@ class GranaryPlayer(xbmc.Player):
                 return
             if self.scrobbler is None:
                 self.scrobbler = scrobble.Scrobbler()
+                other = scrobble.other_scrobbler()
+                ku.log("trakt scrobble on; script.trakt %s" % (
+                    "not installed" if other is None else "installed: scrobbling films %s, episodes %s" % (
+                        "on" if other["movies"] else "off", "on" if other["episodes"] else "off")))
+                scrobble.warn_other_scrobbler(during_playback=True)
             total = s.kodi_total or s.duration
             if progress is None:
                 progress = scrobble.progress_of(s.position, total)

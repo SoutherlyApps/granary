@@ -298,7 +298,7 @@ class LibraryIndex(unittest.TestCase):
         def stop():
             pages["n"] += 1
             return pages["n"] > 3                              # playback starts after 3 pages
-        self.assertEqual(library.refresh(silo, self.folder, stop=stop), "paused")
+        self.assertEqual(library.refresh(silo, self.folder, stop=stop), "paused for playback, 30 titles read so far")
         with open(os.path.join(self.folder, "library_build.json")) as fh:
             saved = json.load(fh)
         self.assertEqual(len(saved["cards"]), 30)              # what was read before the pause

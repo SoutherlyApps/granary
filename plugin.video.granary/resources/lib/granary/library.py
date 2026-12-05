@@ -305,7 +305,12 @@ def refresh(client, folder, log=None, stop=None):
             pass
         raise exc
     if cards is None:
-        return "paused"
+        try:
+            with open(_path(folder, progress_name), "r") as fh:
+                so_far = len(json.load(fh).get("cards") or [])
+        except (IOError, OSError, ValueError):
+            so_far = 0
+        return "paused for playback, %d titles read so far" % so_far
     _store(client, folder, cards, built_at=now)
     try:
         os.remove(_path(folder, progress_name))

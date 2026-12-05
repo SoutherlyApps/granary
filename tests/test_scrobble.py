@@ -208,5 +208,50 @@ class FromThePlayer(Base):
         self.assertEqual(fake_trakt.STATE.scrobbles, [])
 
 
+class OtherScrobbler(unittest.TestCase):
+    """script.trakt scrobbling too: warned once."""
+
+    def setUp(self):
+        import xbmcgui
+        self.gui = xbmcgui
+        del xbmcgui.NOTIFICATIONS[:]
+        del xbmcgui.SHOWN[:]
+        for k in ("trakt_double_warned", "scrobble_movie", "scrobble_episode"):
+            xbmcaddon.SETTINGS.pop(k, None)
+        self.real = xbmcaddon.Addon
+
+    def tearDown(self):
+        xbmcaddon.Addon = self.real
+        for k in ("trakt_double_warned", "scrobble_movie", "scrobble_episode"):
+            xbmcaddon.SETTINGS.pop(k, None)
+
+    def test_installed_with_scrobbling_on_by_default(self):
+        self.assertEqual(scrobble.other_scrobbler(), {"movies": True, "episodes": True})
+        scrobble.warn_other_scrobbler(during_playback=True)
+        self.assertTrue(any("Trakt add-on scrobbles too" in m for _, m in self.gui.NOTIFICATIONS))
+        del self.gui.NOTIFICATIONS[:]
+        scrobble.warn_other_scrobbler(during_playback=True)
+        scrobble.warn_other_scrobbler()
+        self.assertEqual(self.gui.NOTIFICATIONS, [])                  # once only
+        self.assertFalse([k for k, _ in self.gui.SHOWN if k == "ok"])
+
+    def test_from_the_trakt_menu_a_dialog(self):
+        scrobble.warn_other_scrobbler()
+        self.assertEqual([m for k, m in self.gui.SHOWN if k == "ok"], [scrobble.MESSAGE])
+
+    def test_its_scrobbling_off_or_not_installed(self):
+        xbmcaddon.SETTINGS.update(scrobble_movie="false", scrobble_episode="false")
+        self.assertEqual(scrobble.other_scrobbler(), {"movies": False, "episodes": False})
+        scrobble.warn_other_scrobbler(during_playback=True)
+        self.assertEqual(self.gui.NOTIFICATIONS, [])
+
+        def missing(addon_id=None):
+            if addon_id == "script.trakt":
+                raise RuntimeError("Unknown addon id")
+            return self.real(addon_id)
+        xbmcaddon.Addon = missing
+        self.assertIsNone(scrobble.other_scrobbler())
+
+
 if __name__ == "__main__":
     unittest.main()

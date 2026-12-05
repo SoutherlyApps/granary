@@ -301,21 +301,35 @@ def progress_of(position, duration):
     return 100.0 * float(position) / float(duration)
 
 
-def warn_other_scrobbler():
-    """Once: script.trakt scrobbles too, which double-counts plays."""
-    if ku.setting_bool("trakt_double_warned", False):
-        return
+def other_scrobbler():
+    """script.trakt's scrobbling: None when it isn't installed, else
+    {"movies": bool, "episodes": bool} (its settings scrobble_movie and
+    scrobble_episode, both on by default)."""
     try:
         import xbmcaddon
         other = xbmcaddon.Addon("script.trakt")
     except Exception:  # noqa: BLE001 - not installed
-        return
-    on = [k for k in ("scrobble_movie", "scrobble_episode") if (other.getSetting(k) or "true") == "true"]
-    if on:
-        ku.set_setting("trakt_double_warned", "true")
-        import xbmcgui
-        xbmcgui.Dialog().ok("Trakt", "Granary now scrobbles what you watch to Trakt.\n\nThe Trakt add-on "
-                                     "(script.trakt) does too. To avoid counting each play twice, turn off "
-                                     "scrobbling in its settings (Trakt add-on > Settings > Scrobbling), or turn "
-                                     "off Granary's in Settings > Trakt.")
+        return None
+    return {"movies": (other.getSetting("scrobble_movie") or "true") == "true",
+            "episodes": (other.getSetting("scrobble_episode") or "true") == "true"}
 
+
+MESSAGE = ("Granary now scrobbles what you watch to Trakt. The Trakt add-on (script.trakt) does too. To avoid "
+           "counting each play twice, turn off scrobbling in its settings (Trakt add-on > Settings > Scrobbling), "
+           "or turn off Granary's in Settings > Trakt.")
+
+
+def warn_other_scrobbler(during_playback=False):
+    """Once: script.trakt scrobbles too, which double-counts plays. A
+    dialog from the Trakt menu; during playback, a notification."""
+    if ku.setting_bool("trakt_double_warned", False):
+        return
+    status = other_scrobbler()
+    if not status or not (status["movies"] or status["episodes"]):
+        return
+    ku.set_setting("trakt_double_warned", "true")
+    if during_playback:
+        ku.notify("The Trakt add-on scrobbles too: turn off its scrobbling (its settings > Scrobbling)", ms=12000)
+    else:
+        import xbmcgui
+        xbmcgui.Dialog().ok("Trakt", MESSAGE)
