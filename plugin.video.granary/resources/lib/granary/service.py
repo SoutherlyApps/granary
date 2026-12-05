@@ -19,6 +19,9 @@ START_CHECK_DELAY = 4.0  # seconds after playback starts
 STARTUP_GRACE = 15.0     # buffering this soon after start is start-up, not a stall
 RECOVER_FOR = 300        # after a lost connection, keep trying to reach Silo this long (seconds)
 RECOVER_EVERY = 5
+STEADY_CHECK = 2         # seconds between the two answers that mean Silo is back
+SETTLE = 10.0            # never restart sooner after playback ended: Android Kodi may still be
+                         # switching the TV's display mode back from the film's refresh rate
 REWIND = 10.0            # pick up a little before where it stopped
 LIBRARY_EVERY = 600      # check the Trakt library index this often (when signed in to Trakt)
 
@@ -74,7 +77,8 @@ class GranaryPlayer(xbmc.Player):
         self.session = None
         self.client = None
         self.failed_stop = None
-        self.recovering = False
+        self.recovery = None        # Recovery after a lost connection
+        self.pending_stops = []     # sessions whose stop is still to be sent
 
     # -------------------------------------------------------------- helpers
     def _client(self):
@@ -358,30 +362,118 @@ class GranaryPlayer(xbmc.Player):
     def lost_connection(self, s, how):
         """Kodi gives up on a stream whose connection drops (it reads it as
         the end of the file) instead of waiting. Report where it really
-        stopped, not "finished", then wait for Silo and carry on from there."""
+        stopped, not "finished", then wait for Silo and carry on from there.
+        Only noted here (a Kodi callback): the service loop does the rest."""
         total = s.kodi_total or s.duration
         ku.log("playback %s at %s of %s, not at the end: connection lost?%s" % (
             how, pb.fmt_duration(s.position), pb.fmt_duration(total),
             " (%d stall(s) before)" % s.stalls if s.stalls else ""))
-        resume = dict(content_id=s.content_id, file_id=s.file_id, position=s.position)
-        if self.recovering or not s.content_id:
-            self.finish(ended=False)
-            return
-        self.recovering = True
         with self.lock:
-            # Taken off the player now; the stop report (which can take a
-            # while with the network down) goes from the thread.
             self.session = None
-        threading.Thread(target=self._recover, args=(s, resume), daemon=True).start()
+        if self.recovery or not s.content_id:
+            self.pending_stops.append(s)
+            return
+        self.recovery = Recovery(s)
 
-    def _recover(self, s, resume):
+    def recovery_tick(self):
+        """Called by the service loop about once a second."""
+        rec = self.recovery
+        if rec is None:
+            return
         try:
-            self.finish(ended=False, session=s)
-            recover(self, resume)
+            if rec.tick(self):
+                return
         except Exception as exc:  # noqa: BLE001 - never take the service down
             ku.log("reconnect failed: %s" % exc)
-        finally:
-            self.recovering = False
+        rec.close()
+        self.recovery = None
+
+    def send_late_stops(self):
+        while self.pending_stops:
+            self.finish(ended=False, session=self.pending_stops.pop(0))
+        if self.failed_stop:
+            sid, stop_id, seq, spos = self.failed_stop
+            try:
+                self._client().playback_stop(sid, stop_id, seq, spos, False)
+            except SiloError as exc:
+                ku.debug("late stop failed: %s" % exc)
+            self.failed_stop = None
+
+
+class Recovery(object):
+    """After a lost connection: a small progress bar (not a full-screen
+    dialog), Silo checked every few seconds, and the same file played again
+    from just before where it stopped once Silo has answered twice in a row
+    and Kodi is idle. Starting anything else yourself cancels it."""
+
+    def __init__(self, s):
+        self.s = s
+        self.content_id = s.content_id
+        self.file_id = s.file_id
+        self.position = s.position
+        self.started = time.time()
+        self.stop_sent = False
+        self.bar = None
+        self.good = 0
+        self.next_check = 0.0
+
+    def close(self):
+        if self.bar is not None:
+            try:
+                self.bar.close()
+            except Exception:  # noqa: BLE001
+                pass
+            self.bar = None
+
+    def tick(self, player):
+        """False when done (carried on, gave up or cancelled)."""
+        where = pb.fmt_duration(self.position)
+        if not self.stop_sent:
+            self.stop_sent = True
+            player.finish(ended=False, session=self.s)     # can take a few seconds with the network down
+            return True
+        if player.isPlaying():
+            ku.log("reconnect cancelled: something else is playing")
+            return False
+        if self.bar is None:
+            self.bar = xbmcgui.DialogProgressBG()
+            self.bar.create("Connection to Silo lost", "Stopped at %s. Reconnecting..." % where)
+        elapsed = time.time() - self.started
+        if elapsed > RECOVER_FOR:
+            ku.log("Silo still not reachable after %d s; gave up" % RECOVER_FOR)
+            ku.notify("Silo is still not reachable. Stopped at %s: play it again to carry on." % where,
+                      icon=xbmcgui.NOTIFICATION_WARNING, ms=8000)
+            return False
+        self.bar.update(int(100 * elapsed / RECOVER_FOR), "Connection to Silo lost",
+                        "Stopped at %s. Reconnecting..." % where)
+        if time.time() < self.next_check:
+            return True
+        if self.good < 2:
+            ok = silo_reachable(player._client())
+            self.good = self.good + 1 if ok else 0
+            # A second answer soon after the first: a connection that's
+            # really back, not one that's flapping.
+            self.next_check = time.time() + (STEADY_CHECK if self.good == 1 else RECOVER_EVERY)
+            if self.good < 2:
+                return True
+        if not kodi_idle() or time.time() - self.started < SETTLE:
+            return True                                      # let Kodi finish closing the old player first
+        player.send_late_stops()
+        pos = max(0.0, float(self.position) - REWIND)
+        ku.log("connection back after %.0f s: carrying on from %s" % (time.time() - self.started,
+                                                                     pb.fmt_duration(pos)))
+        self.close()
+        from granary import items
+        xbmc.executebuiltin("PlayMedia(%s)" % items.url(action="play", id=self.content_id, start="%.0f" % pos,
+                                                        auto="1", file=self.file_id))
+        return False
+
+
+def kodi_idle():
+    """No player, no dialog, no busy spinner: safe to start playback."""
+    return not any(xbmc.getCondVisibility(c) for c in (
+        "Player.HasMedia", "System.HasActiveModalDialog", "Window.IsActive(busydialog)",
+        "Window.IsActive(busydialognocancel)", "Window.IsActive(fullscreenvideo)"))
 
 
 def end_starts(s):
@@ -425,52 +517,6 @@ def silo_reachable(client):
         return False
 
 
-def recover(player, resume, monitor=None, dialog=None):
-    """Wait (up to RECOVER_FOR seconds) for Silo to answer, then play the same
-    file again a few seconds before where it stopped. Cancel leaves it."""
-    monitor = monitor or xbmc.Monitor()
-    pos = max(0.0, float(resume["position"]) - REWIND)
-    where = pb.fmt_duration(resume["position"])
-    prog = dialog or xbmcgui.DialogProgress()
-    prog.create("Connection to Silo lost", "Playback stopped at %s.\nReconnecting... Granary carries on from there "
-                                         "when Silo answers." % where)
-    started = time.time()
-    back = False
-    try:
-        while time.time() - started < RECOVER_FOR:
-            left = RECOVER_FOR - (time.time() - started)
-            prog.update(int(100 * left / RECOVER_FOR))
-            if silo_reachable(player._client()):
-                back = True
-                break
-            waited = 0.0
-            while waited < RECOVER_EVERY:
-                if prog.iscanceled() or monitor.abortRequested():
-                    ku.log("reconnect cancelled after %.0f s" % (time.time() - started))
-                    ku.notify("Stopped at %s. Play it again to carry on." % where, ms=6000)
-                    return False
-                monitor.waitForAbort(0.5)
-                waited += 0.5
-    finally:
-        prog.close()
-    if not back:
-        ku.log("Silo still not reachable after %d s; gave up" % RECOVER_FOR)
-        ku.notify("Silo is still not reachable. Stopped at %s." % where, icon=xbmcgui.NOTIFICATION_WARNING, ms=8000)
-        return False
-    if player.failed_stop:
-        sid, stop_id, seq, spos = player.failed_stop
-        try:
-            player._client().playback_stop(sid, stop_id, seq, spos, False)
-        except SiloError as exc:
-            ku.debug("late stop failed: %s" % exc)
-        player.failed_stop = None
-    ku.log("connection back after %.0f s: carrying on from %s" % (time.time() - started, pb.fmt_duration(pos)))
-    from granary import items
-    xbmc.executebuiltin("PlayMedia(%s)" % items.url(action="play", id=resume["content_id"], start="%.0f" % pos,
-                                                    auto="1", file=resume.get("file_id")))
-    return True
-
-
 def library_upkeep(player, monitor):
     """Keep the Silo library index Trakt lists are matched against: built
     here, not while a list waits, and paused while something plays."""
@@ -500,7 +546,8 @@ def run():
     library_at = time.time() + 60
     upkeep = None
     while not monitor.abortRequested():
-        if time.time() >= library_at and not player.isPlaying() and not (upkeep and upkeep.is_alive()):
+        if time.time() >= library_at and not player.isPlaying() and not player.recovery \
+                and not (upkeep and upkeep.is_alive()):
             library_at = time.time() + LIBRARY_EVERY
             upkeep = threading.Thread(target=library_upkeep, args=(player, monitor), daemon=True)
             upkeep.start()
@@ -515,6 +562,8 @@ def run():
         if s and s.check_start_at and time.time() >= s.check_start_at:
             s.check_start_at = None
             player.fix_start(s)
+        if player.recovery:
+            player.recovery_tick()
         if player.session:
             if player.isPlaying():
                 with player.lock:
@@ -527,5 +576,7 @@ def run():
                 player.report()
         if monitor.waitForAbort(1):
             break
+    if player.recovery:
+        player.recovery.close()
     player.finish()
     ku.log("service stopped")

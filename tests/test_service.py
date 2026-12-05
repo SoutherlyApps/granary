@@ -57,70 +57,114 @@ class LostConnection(unittest.TestCase):
         del xbmc.BUILTINS[:]
         del xbmcgui.SHOWN[:]
         del xbmcgui.NOTIFICATIONS[:]
-        self.old = (service.RECOVER_EVERY, service.RECOVER_FOR)
-        service.RECOVER_EVERY, service.RECOVER_FOR = 0.5, 3
+        xbmc.CONDITIONS.clear()
+        xbmc.Player.playing = False
+        self.old = (service.RECOVER_EVERY, service.RECOVER_FOR, service.STEADY_CHECK, service.SETTLE)
+        service.RECOVER_EVERY, service.RECOVER_FOR, service.STEADY_CHECK, service.SETTLE = 0.2, 2, 0.1, 0.3
 
     def tearDown(self):
-        service.RECOVER_EVERY, service.RECOVER_FOR = self.old
+        service.RECOVER_EVERY, service.RECOVER_FOR, service.STEADY_CHECK, service.SETTLE = self.old
+        xbmc.CONDITIONS.clear()
 
-    def wait_recovered(self):
-        for _ in range(100):
-            if not self.player.recovering:
-                return
-            time.sleep(0.05)
-        self.fail("still reconnecting")
+    def run_loop(self, seconds=3.0, each=None):
+        """The service loop: one tick at a time until the recovery is over."""
+        end = time.time() + seconds
+        while self.player.recovery and time.time() < end:
+            if each:
+                each()
+            self.player.recovery_tick()
+            time.sleep(0.02)
+        self.assertIsNone(self.player.recovery, "still reconnecting")
+
+    def plays(self):
+        return [b for b in xbmc.BUILTINS if b.startswith("PlayMedia(")]
 
     def test_real_end_reports_finished(self):
         self.player.client = FakeSilo()
         self.player.session = session(8990.0)
         self.player.onPlayBackEnded()
         self.assertEqual(self.player.client.stops, [("sess-1", 9000.0)])
-        self.assertFalse(self.player.recovering)
+        self.assertIsNone(self.player.recovery)
 
     def test_cut_short_reports_where_it_stopped_and_carries_on(self):
         self.player.client = FakeSilo()
         self.player.session = session(2400.0)
         self.player.onPlayBackEnded()
         self.assertIsNone(self.player.session)
-        self.wait_recovered()
+        self.assertEqual(self.player.client.stops, [])              # nothing sent from Kodi's callback
+        self.run_loop()
         self.assertEqual(self.player.client.stops, [("sess-1", 2400.0)])     # not "finished"
-        play = [b for b in xbmc.BUILTINS if b.startswith("PlayMedia(")]
-        self.assertEqual(len(play), 1)
-        self.assertIn("action=play", play[0])
-        self.assertIn("start=2390", play[0])
-        self.assertIn("auto=1", play[0])
-        self.assertIn("file=42", play[0])
-        self.assertTrue(any("Playback stopped at 40:00" in m for k, m in xbmcgui.SHOWN if k == "progress"))
+        self.assertEqual(len(self.plays()), 1)
+        for part in ("action=play", "start=2390", "auto=1", "file=42"):
+            self.assertIn(part, self.plays()[0])
+        self.assertTrue(any("Stopped at 40:00" in m for k, m in xbmcgui.SHOWN if k == "progressbg"))
+        self.assertFalse([k for k, _ in xbmcgui.SHOWN if k == "progress"])   # no full-screen dialog
+        self.assertEqual(xbmcgui.DialogProgressBG.OPEN, [])
 
     def test_waits_for_silo_then_sends_the_stop_it_missed(self):
-        self.player.client = FakeSilo(down_for=1.2)
+        self.player.client = FakeSilo(down_for=0.8)
         self.player.session = session(2400.0)
         self.player.onPlayBackEnded()
-        self.wait_recovered()
+        self.run_loop()
         self.assertEqual(self.player.client.stops, [("sess-1", 2400.0)])     # sent once Silo answered
         self.assertIsNone(self.player.failed_stop)
-        self.assertEqual(len([b for b in xbmc.BUILTINS if b.startswith("PlayMedia(")]), 1)
+        self.assertEqual(len(self.plays()), 1)
+
+    def test_a_flapping_connection_needs_two_answers(self):
+        silo = FakeSilo()
+        answers = iter([True, False, True, True] + [True] * 50)
+        silo._raw = lambda method, path: {} if next(answers) else (_ for _ in ()).throw(SiloError(0, "x", "down"))
+        self.player.client = silo
+        self.player.session = session(2400.0)
+        self.player.onPlayBackEnded()
+        self.run_loop()
+        self.assertEqual(len(self.plays()), 1)
+
+    def test_never_restarts_straight_after_the_end(self):
+        service.SETTLE = 0.6
+        self.player.client = FakeSilo()
+        self.player.session = session(2400.0)
+        started = time.time()
+        self.player.onPlayBackEnded()
+        self.run_loop()
+        self.assertEqual(len(self.plays()), 1)
+        self.assertGreaterEqual(time.time() - started, 0.6)
+
+    def test_waits_until_kodi_is_idle(self):
+        self.player.client = FakeSilo()
+        self.player.session = session(2400.0)
+        self.player.onPlayBackEnded()
+        xbmc.CONDITIONS["System.HasActiveModalDialog"] = True
+        for _ in range(30):
+            self.player.recovery_tick()
+            time.sleep(0.02)
+        self.assertEqual(self.plays(), [])
+        xbmc.CONDITIONS.clear()
+        self.run_loop()
+        self.assertEqual(len(self.plays()), 1)
 
     def test_gives_up_when_silo_stays_away(self):
         self.player.client = FakeSilo(down_for=60)
         self.player.session = session(2400.0)
         self.player.onPlayBackEnded()
-        self.wait_recovered()
-        self.assertEqual([b for b in xbmc.BUILTINS if b.startswith("PlayMedia(")], [])
+        self.run_loop(4.0)
+        self.assertEqual(self.plays(), [])
         self.assertTrue(any("still not reachable" in m for _, m in xbmcgui.NOTIFICATIONS))
+        self.assertEqual(xbmcgui.DialogProgressBG.OPEN, [])
 
-    def test_cancel(self):
+    def test_playing_something_else_cancels(self):
         self.player.client = FakeSilo(down_for=60)
-        old = xbmcgui.DialogProgress.iscanceled
-        xbmcgui.DialogProgress.iscanceled = lambda self: True
+        self.player.session = session(2400.0)
+        self.player.onPlayBackEnded()
+        self.player.recovery_tick()                                   # the stop
+        self.player.recovery_tick()                                   # the bar
+        xbmc.Player.playing = True
         try:
-            self.player.session = session(2400.0)
-            self.player.onPlayBackEnded()
-            self.wait_recovered()
+            self.run_loop()
         finally:
-            xbmcgui.DialogProgress.iscanceled = old
-        self.assertEqual([b for b in xbmc.BUILTINS if b.startswith("PlayMedia(")], [])
-        self.assertTrue(any("Play it again to carry on" in m for _, m in xbmcgui.NOTIFICATIONS))
+            xbmc.Player.playing = False
+        self.assertEqual(self.plays(), [])
+        self.assertEqual(xbmcgui.DialogProgressBG.OPEN, [])
 
     def test_downloads_and_unknown_length_end_normally(self):
         self.assertFalse(service.cut_short(session(100.0, local=True)))
@@ -134,8 +178,8 @@ class LostConnection(unittest.TestCase):
         self.player.client = FakeSilo()
         self.player.session = session(2400.0)
         self.player.onPlayBackError()
-        self.wait_recovered()
-        self.assertEqual(len([b for b in xbmc.BUILTINS if b.startswith("PlayMedia(")]), 1)
+        self.run_loop()
+        self.assertEqual(len(self.plays()), 1)
 
 
 class Skip(object):

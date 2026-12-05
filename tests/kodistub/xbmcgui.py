@@ -109,6 +109,25 @@ class DialogProgress(object):
         pass
 
 
+class DialogProgressBG(object):
+    OPEN = []
+
+    def create(self, heading, message=""):
+        SHOWN.append(("progressbg", "%s: %s" % (heading, message)))
+        DialogProgressBG.OPEN.append(self)
+
+    def update(self, percent=0, heading="", message=""):
+        if message:
+            SHOWN.append(("progressbg", message))
+
+    def isFinished(self):
+        return self not in DialogProgressBG.OPEN
+
+    def close(self):
+        if self in DialogProgressBG.OPEN:
+            DialogProgressBG.OPEN.remove(self)
+
+
 class Window(object):
     PROPS = {}
 
