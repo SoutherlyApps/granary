@@ -231,6 +231,14 @@ def download_subtitles(client, subs):
     return out
 
 
+def scrobble_info(detail):
+    try:
+        from granary import scrobble
+        return scrobble.info_from_detail(detail)
+    except Exception:  # noqa: BLE001 - never stop playback for Trakt
+        return None
+
+
 def resume_position(detail, start_param, kodi_resume=None):
     if start_param is not None:
         try:
@@ -424,6 +432,7 @@ def play(handle, content_id, ask=False, start=None, kodi_resume=None, auto=False
         "file_id": version.get("file_id"),
         "media_type": detail.get("type"),
         "series_title": detail.get("series_title") or "",
+        "trakt": scrobble_info(detail),
     })
     if handle >= 0:
         xbmcplugin.setResolvedUrl(handle, True, li)

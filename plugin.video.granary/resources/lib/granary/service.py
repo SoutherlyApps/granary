@@ -64,6 +64,7 @@ class Session(object):
         self.last_report = 0.0
         self.stopped = False
         self.kodi_total = 0.0     # the length Kodi sees, in Silo's timeline
+        self.trakt = pending.get("trakt")   # what to name to Trakt (scrobble.info_from_detail)
 
     def next_seq(self):
         self.sequence += 1
@@ -78,6 +79,7 @@ class GranaryPlayer(xbmc.Player):
         self.client = None
         self.failed_stop = None
         self.recovery = None        # Recovery after a lost connection
+        self.scrobbler = None       # scrobble.Scrobbler, made on first use
         self.pending_stops = []     # sessions whose stop is still to be sent
 
     # -------------------------------------------------------------- helpers
@@ -197,6 +199,7 @@ class GranaryPlayer(xbmc.Player):
             if ended and s.duration:
                 s.position = s.duration
             seq, pos = s.next_seq(), s.position
+        self.scrobble("stop", s, 100.0 if ended else None)
         if s.stalls:
             ku.log("playback summary: %d stall(s), %.0f s buffering in total" % (s.stalls, s.stall_secs))
         if s.local:
@@ -320,16 +323,20 @@ class GranaryPlayer(xbmc.Player):
             self.session.skip.load(self._client())
         self.apply_tracks(self.session)
         self.report(force=True)
+        self.sample()
+        self.scrobble("start", self.session)
 
     def onPlayBackPaused(self):
         if self.session:
             self.session.paused = True
             self.report(force=True)
+            self.scrobble("pause", self.session)
 
     def onPlayBackResumed(self):
         if self.session:
             self.session.paused = False
             self.report(force=True)
+            self.scrobble("start", self.session)
 
     def onPlayBackSeek(self, time_ms, offset_ms):
         if self.session:
@@ -357,6 +364,24 @@ class GranaryPlayer(xbmc.Player):
         if s and cut_short(s) and s.position >= 30:
             return self.lost_connection(s, "failed")
         self.finish()
+
+    # -------------------------------------------------------------- Trakt
+    def scrobble(self, action, s, progress=None):
+        """Tell Trakt (in the background): start, pause or stop."""
+        if not s or not s.trakt:
+            return
+        try:
+            from granary import scrobble
+            if not scrobble.enabled():
+                return
+            if self.scrobbler is None:
+                self.scrobbler = scrobble.Scrobbler()
+            total = s.kodi_total or s.duration
+            if progress is None:
+                progress = scrobble.progress_of(s.position, total)
+            getattr(self.scrobbler, action)(s.trakt, progress)
+        except Exception as exc:  # noqa: BLE001 - never disturb playback for Trakt
+            ku.log("trakt scrobble %s not queued: %s" % (action, exc))
 
     # -------------------------------------------------------------- lost connection
     def lost_connection(self, s, how):
@@ -544,6 +569,7 @@ def run():
     downloads.Worker(monitor, player).start()
     debug_check_at = time.time() + 15  # let Kodi finish starting up
     library_at = time.time() + 60
+    scrobble_at = time.time() + 30
     upkeep = None
     while not monitor.abortRequested():
         if time.time() >= library_at and not player.isPlaying() and not player.recovery \
@@ -564,6 +590,16 @@ def run():
             player.fix_start(s)
         if player.recovery:
             player.recovery_tick()
+        if not player.isPlaying() and time.time() >= scrobble_at:
+            scrobble_at = time.time() + 60
+            try:
+                from granary import scrobble
+                if player.scrobbler is None and scrobble.has_saved() and scrobble.enabled():
+                    player.scrobbler = scrobble.Scrobbler()     # saved stops from before a restart
+                if player.scrobbler:
+                    player.scrobbler.retry_saved()
+            except Exception as exc:  # noqa: BLE001
+                ku.log("trakt retry: %s" % exc)
         if player.session:
             if player.isPlaying():
                 with player.lock:

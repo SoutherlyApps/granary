@@ -603,6 +603,12 @@ def menu(ctx):
                           "Find a list by name, or paste a trakt.tv list link.", kind="search"),
     ]
     router._finish(ctx, e, "files", category="Trakt - %s" % who if who else "Trakt")
+    try:
+        from granary import scrobble
+        if ku.setting_bool("trakt_scrobble", True):
+            scrobble.warn_other_scrobbler()
+    except Exception as exc:  # noqa: BLE001
+        ku.log("script.trakt check: %s" % exc)
 
 
 LIST_KINDS = {"mine": "My lists", "liked": "Liked lists", "popular": "Popular lists",

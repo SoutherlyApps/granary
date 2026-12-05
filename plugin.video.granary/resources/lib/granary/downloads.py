@@ -410,8 +410,10 @@ def play(handle, client, download_id, kodi_resume=None):
         tag.setResumePoint(position, duration or position + 1)
     else:
         tag.setResumePoint(0.0, 0.0)
+    from granary import player
     ku.set_pending({"local": True, "download_id": download_id, "content_id": entry["play_id"],
-                    "url": entry["path"], "duration": duration, "expected_start": position})
+                    "url": entry["path"], "duration": duration, "expected_start": position,
+                    "media_type": item.get("type"), "trakt": player.scrobble_info(item)})
     xbmcplugin.setResolvedUrl(handle, True, li)
 
 

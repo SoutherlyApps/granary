@@ -1464,6 +1464,20 @@ class GranaryEndToEnd(unittest.TestCase):
             else:
                 sys.modules.pop("granary.trakt_app", None)
 
+    def test_56_playback_record_names_the_title_for_trakt(self):
+        run("play", id="movie-tmdb-900001", start="0")
+        pending = ku.peek_pending()
+        self.assertEqual(pending["trakt"], {"media_type": "movie", "ids": {"tmdb": 900001}, "title": "Sample Film",
+                                            "year": 2020})
+        discard_pending()
+        ku.take_pending()
+        run("play", id="episode-tvdb-900003-1-2", start="0")
+        pending = ku.peek_pending()
+        self.assertEqual(pending["trakt"], {"media_type": "episode", "series_id": "series-tvdb-900003",
+                                            "series_title": "Sample Show", "season": 1, "episode": 2})
+        discard_pending()
+        ku.take_pending()
+
     def test_99_sign_out(self):
         answer(True)
         run("logout")

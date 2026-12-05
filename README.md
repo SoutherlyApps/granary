@@ -78,7 +78,7 @@ Matching uses TMDB for films and TVDB for shows, then the other ids (TMDB, IMDb)
 
 **Watched on Trakt**: a green ✓ after the title (like the CC mark) shows what you've watched on Trakt, everywhere in Granary, not just in the Trakt menu: films, single episodes, and a season or series once every aired episode of it is watched (specials don't count). It sits apart from Kodi's own watched mark on the left, which is Silo's. Granary checks Trakt's last-activity time at most every 5 minutes and only reads the watched history again when something changed. *Settings > Trakt > Tick titles watched on Trakt* turns it off.
 
-Granary only reads from Trakt for now: it doesn't send what you watch back to Trakt (scrobbling).
+**Scrobbling**: what you watch in Granary goes to Trakt as you watch it: Trakt shows it as watching now, keeps where you stopped for its Continue Watching, and counts a play at the end (Trakt's 80%, or stopping in the end credits, see Playback). Films are named to Trakt by their TMDB/IMDb ids, episodes by their series' ids and season and episode number. Downloads played offline count too. If the internet or Trakt is down, the stop is kept on the device and sent when Trakt answers again (a finished title goes into your history at the time you watched it); kept stops are dropped after a week. *Settings > Trakt > Scrobble what you watch to Trakt* turns it off. If you also use the Trakt add-on (script.trakt), turn off its scrobbling so plays aren't counted twice; Granary says so once.
 
 ## Hiding main menu entries
 
@@ -188,6 +188,7 @@ Leave room on the Shield: a 4K original can be 50 GB or more.
 | Interface | Watchlist order, Favorites order | date added, newest first |
 | | Items per page (25/50/100), artwork size, quality flags, studio, CC mark, debug logging | 50, large, on, on, on, off |
 | Trakt | Signed in as, Sign in to Trakt, Sign out of Trakt | |
+| | Scrobble what you watch to Trakt | on |
 | | Tick titles watched on Trakt | on |
 | Main menu | Show or hide each main menu entry | all shown |
 
@@ -225,7 +226,7 @@ Behind it is a small web service on Vercel (`relay/`, at https://granary-report.
 - Music, audiobooks, ebooks, manga, live TV, Watch Together.
 - Downloading a whole season at once.
 - Trickplay (seek preview) thumbnails.
-- Sending what you watch to Trakt (scrobbling), and changing Trakt lists from Granary.
+- Changing Trakt lists (watchlist, ratings) from Granary.
 - Watchlist entries for titles that aren't in your library (Silo keeps these separately, by TMDB id).
 - Multi-part movies (CD1/CD2): only the first part plays.
 
@@ -245,6 +246,7 @@ plugin.video.granary/        the add-on (what goes in the zip)
     library.py    the Silo library index Trakt lists are matched against (no Kodi imports)
     traktui.py    the Trakt menu, grey entries, sorting and Request on Silo
     traktwatched.py  the Trakt watched tick: history kept on the device, matched to Silo titles
+    scrobble.py   scrobbling to Trakt: start/pause/stop in the background, stops kept while offline
     trakt_app.py  Granary's Trakt app client ID (and secret, for older Trakt apps); without it the Trakt menu is hidden
 tests/                       unit tests + end-to-end tests against a real Silo server
 tools/build_repo.py          builds the Kodi repository in docs/ (GitHub Pages)

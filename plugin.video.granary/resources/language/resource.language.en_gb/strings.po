@@ -525,3 +525,11 @@ msgstr ""
 msgctxt "#30267"
 msgid "Stop during the end credits (Silo's credits marker, or the last few minutes when there is none) and the film or episode is marked as watched."
 msgstr ""
+
+msgctxt "#30610"
+msgid "Scrobble what you watch to Trakt"
+msgstr ""
+
+msgctxt "#30611"
+msgid "Trakt shows what you're watching, keeps where you stopped for its Continue Watching, and counts a play at the end (80%, or stopping in the end credits). Sent when the internet is back if it's down. Turn off scrobbling in the Trakt add-on (script.trakt) if you use it, so plays aren't counted twice."
+msgstr ""

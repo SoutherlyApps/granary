@@ -73,7 +73,11 @@ class State(object):
         self.watched_stamp = "2026-12-01T00:00:00.000Z"
         # Sample Show: season 1 (2 episodes) watched, season 2 (1 episode) not.
         self.watched_episodes = {1: [1, 2]}
-        self.secret = CLIENT_SECRET  # None: an app without a secret (PKCE-era Trakt apps)
+        self.secret = CLIENT_SECRET
+        self.scrobbles = []          # (action, body)
+        self.history = []            # bodies sent to /sync/history
+        self.fail_with = None        # e.g. 503: Trakt down
+        self.conflict = False        # 409 on the next scrobble  # None: an app without a secret (PKCE-era Trakt apps)
 
 
 STATE = State()
@@ -121,6 +125,23 @@ class Handler(BaseHTTPRequestHandler):
             STATE.access, STATE.refresh_token = STATE.access + "x", STATE.refresh_token + "x"
             return self._send(200, {"access_token": STATE.access, "refresh_token": STATE.refresh_token,
                                     "expires_in": 86400, "created_at": 1767225600 + 10 ** 9})
+        if path.startswith("/scrobble/") or path == "/sync/history":
+            if self.headers.get("Authorization") != "Bearer " + STATE.access:
+                return self._send(401)
+            if STATE.fail_with:
+                return self._send(STATE.fail_with)
+            if path == "/sync/history":
+                STATE.history.append(body)
+                return self._send(201, {"added": {"movies": len(body.get("movies") or []), "episodes": 1}})
+            action = path.rsplit("/", 1)[1]
+            if STATE.conflict:
+                STATE.conflict = False
+                return self._send(409, {"watched_at": "2026-12-05T00:00:00.000Z"})
+            STATE.scrobbles.append((action, body))
+            done = "scrobble" if action == "stop" and body.get("progress", 0) >= 80 else action
+            if action == "stop" and done != "scrobble":
+                done = "pause"
+            return self._send(201, dict(body, id=len(STATE.scrobbles), action=done))
         if path == "/oauth/revoke":
             STATE.revoked.append(body.get("token"))
             return self._send(200, {})
