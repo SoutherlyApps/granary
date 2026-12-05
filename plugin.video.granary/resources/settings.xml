@@ -301,6 +301,26 @@
                     <data>RunPlugin(plugin://plugin.video.granary/?action=trakt_signout)</data>
                     <control type="button" format="action"><close>true</close></control>
                 </setting>
+                <setting id="trakt_watched_mark" type="boolean" label="30607" help="30608">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="trakt_sort_watchlist" type="string" label="30609">
+                    <level>4</level>
+                    <default>list</default>
+                    <control type="edit" format="string"><heading>30609</heading></control>
+                </setting>
+                <setting id="trakt_sort_collection" type="string" label="30609">
+                    <level>4</level>
+                    <default>list</default>
+                    <control type="edit" format="string"><heading>30609</heading></control>
+                </setting>
+                <setting id="trakt_sort_lists" type="string" label="30609">
+                    <level>4</level>
+                    <default>list</default>
+                    <control type="edit" format="string"><heading>30609</heading></control>
+                </setting>
             </group>
         </category>
         <category id="mainmenu" label="30500">

@@ -70,6 +70,9 @@ class State(object):
         self.expire_next = False     # answer the next authenticated call with 401
         self.sort = ("title", "asc")
         self.revoked = []
+        self.watched_stamp = "2026-12-01T00:00:00.000Z"
+        # Sample Show: season 1 (2 episodes) watched, season 2 (1 episode) not.
+        self.watched_episodes = {1: [1, 2]}
         self.secret = CLIENT_SECRET  # None: an app without a secret (PKCE-era Trakt apps)
 
 
@@ -139,6 +142,21 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/users/settings":
             return self._send(200, {"user": {"username": "tester", "name": "Test Person", "vip": True,
                                              "ids": {"slug": "tester"}}})
+        if path == "/sync/last_activities":
+            return self._send(200, {"all": STATE.watched_stamp, "movies": {"watched_at": STATE.watched_stamp},
+                                    "episodes": {"watched_at": STATE.watched_stamp}})
+        if path == "/sync/watched/movies":
+            return self._send(200, [{"plays": 1, "movie": movie("Sample Film", 2020, "2020-05-01", tmdb=900001)},
+                                    {"plays": 2, "movie": movie("Missing Classic", 1999, "1999-10-15", tmdb=555002)}])
+        if path == "/sync/watched/shows":
+            sh = dict(show("Sample Show", 2021, "2021-01-01T00:00:00.000Z", tvdb=900003, tmdb=123456),
+                      aired_episodes=3)
+            return self._send(200, [{"plays": 2, "show": sh, "seasons": [
+                {"number": n, "episodes": [{"number": e, "plays": 1} for e in eps]}
+                for n, eps in sorted(STATE.watched_episodes.items())]}])
+        if path == "/shows/77/seasons":
+            return self._send(200, [{"number": 0, "aired_episodes": 0}, {"number": 1, "aired_episodes": 2},
+                                    {"number": 2, "aired_episodes": 1}])
         if path == "/sync/watchlist":
             return self._paged(WATCHLIST, qs, sort=STATE.sort)
         if path == "/sync/collection/movies":

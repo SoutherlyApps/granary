@@ -57,6 +57,11 @@ def labels():
     return [li.getLabel() for (_, li, _) in xbmcplugin.DIR["items"] if not li.getLabel().startswith("[B]Sort:")]
 
 
+def rows():
+    """Directory entries without the "Sort:" entry at the top."""
+    return [e for e in xbmcplugin.DIR["items"] if not e[1].getLabel().startswith("[B]Sort:")]
+
+
 def find(label_part):
     for url, li, folder in xbmcplugin.DIR["items"]:
         if label_part in li.getLabel():
@@ -1257,10 +1262,14 @@ class GranaryEndToEnd(unittest.TestCase):
             self.assertIn("Future Film (2099)  -  out 14 Mar 2099", got[1])
             self.assertTrue(got[1].startswith("[COLOR"))
             self.assertTrue(got[2].startswith("[COLOR") and "Missing Classic (1999)" in got[2])
+            tick = "  [COLOR FF6FD08C]\u2713[/COLOR]"
+            self.assertTrue(got[2].endswith(tick))                  # watched on Trakt, not on Silo
             self.assertTrue(got[3].startswith("Pcm Film (2015)"))     # a year off
-            self.assertTrue(got[4].startswith("Sample Film (2020)"))
-            self.assertEqual(got[5], "Sample Show")
-            entries = xbmcplugin.DIR["items"]
+            self.assertTrue(got[4].startswith("Sample Film (2020)" + tick))   # watched on Trakt
+            self.assertFalse(got[0].endswith(tick))
+            self.assertEqual(got[5], "Sample Show")                  # 2 of 3 episodes watched: no tick
+            self.assertTrue(xbmcplugin.DIR["items"][0][1].getLabel().startswith("[B]Sort:[/B] List order"))
+            entries = rows()
             self.assertEqual(params_of(entries[0][0]), {"action": "play", "id": "movie-tmdb-900002"})
             self.assertEqual(entries[0][1].getProperty("IsPlayable"), "true")
             self.assertEqual(params_of(entries[5][0]), {"action": "seasons", "id": "series-tvdb-900003"})
@@ -1306,7 +1315,7 @@ class GranaryEndToEnd(unittest.TestCase):
                 del xbmc.LOGS[:]
                 run("trakt_list", kind="watchlist")
                 self.assertEqual(xbmcplugin.DIR["category"], "Trakt Watchlist - 4 of 6 on Silo")
-                self.assertEqual(params_of(xbmcplugin.DIR["items"][5][0]), {"action": "seasons", "id": "series-tvdb-900003"})
+                self.assertEqual(params_of(rows()[5][0]), {"action": "seasons", "id": "series-tvdb-900003"})
                 log = "\n".join(m for _, m in xbmc.LOGS)
                 self.assertIn("trakt match by Silo search", log)
                 self.assertIn("-> Silo 'Sample Show'", log)
@@ -1332,12 +1341,66 @@ class GranaryEndToEnd(unittest.TestCase):
             # Pages of the list.
             xbmcaddon.SETTINGS["page_size"] = "4"
             run("trakt_list", kind="watchlist")
-            self.assertEqual(len(xbmcplugin.DIR["items"]), 5)
+            self.assertEqual(len(rows()), 5)
             nxt = params_of(xbmcplugin.DIR["items"][-1][0])
             self.assertEqual((nxt["start"], nxt["kind"]), ("4", "watchlist"))
             run(**nxt)
             self.assertEqual([l.split(" (")[0] for l in labels()], ["Sample Film", "Sample Show"])
             xbmcaddon.SETTINGS["page_size"] = page_size
+
+            # Sort, like Granary's other lists; each section keeps its own order.
+            run("trakt_list", kind="watchlist")
+            sort_url = xbmcplugin.DIR["items"][0][0]
+            answer(7)                                       # Release date (newest first)
+            run(**params_of(sort_url))
+            self.assertEqual(xbmcaddon.SETTINGS["trakt_sort_watchlist"], "-released")
+            self.assertIn("kind=watchlist", xbmc.BUILTINS[-1])
+            run("trakt_list", kind="watchlist")
+            self.assertEqual([l.split(" (")[0] for l in labels()][:3], ["[COLOR FF8A8A8A]Future Film", "Sample Show",
+                                                                          "Sample Film"])
+            self.assertIn("Release date (newest first)", xbmcplugin.DIR["items"][0][1].getLabel())
+            xbmcaddon.SETTINGS["trakt_sort_watchlist"] = "on_silo"
+            run("trakt_list", kind="watchlist")
+            self.assertEqual([l.startswith("[COLOR") for l in labels()], [False] * 4 + [True] * 2)
+            xbmcaddon.SETTINGS["trakt_sort_watchlist"] = "-silo_added"
+            run("trakt_list", kind="watchlist")
+            self.assertEqual(len(labels()), 6)
+            xbmcaddon.SETTINGS["trakt_sort_watchlist"] = "list"
+            run("trakt_list", kind="collection")
+            self.assertIn("List order", xbmcplugin.DIR["items"][0][1].getLabel())
+
+            # The tick in Silo's own views: seasons and episodes of a show.
+            run("seasons", id="series-tvdb-900003")
+            self.assertEqual(labels(), ["Season 1" + tick, "Season 2"])
+            run("episodes", series="series-tvdb-900003", season="1")
+            self.assertTrue(all(l.endswith(tick) for l in labels()))
+            run("episodes", series="series-tvdb-900003", season="2")
+            self.assertFalse(labels()[0].endswith(tick))
+            run("catalog", type="movie")
+            self.assertTrue(find("Sample Film")[1].getLabel().startswith("Sample Film (2020)" + tick))
+            # Watched since: the history is read again once Trakt's activity time moves.
+            from granary import traktwatched
+            fake_trakt.STATE.watched_episodes = {1: [1, 2], 2: [1]}
+            fake_trakt.STATE.watched_stamp = "2026-12-02T00:00:00.000Z"
+            old_every, traktwatched.CHECK_EVERY = traktwatched.CHECK_EVERY, 0
+            try:
+                run("seasons", id="series-tvdb-900003")
+                self.assertEqual(labels(), ["Season 1" + tick, "Season 2" + tick])
+                run("catalog", type="series")
+                self.assertTrue(find("Sample Show")[1].getLabel().endswith(tick))       # every aired episode
+                calls = len([c for c in fake_trakt.STATE.calls if c[1] == "/sync/watched/shows"])
+                run("catalog", type="series")
+                self.assertEqual(len([c for c in fake_trakt.STATE.calls if c[1] == "/sync/watched/shows"]), calls)
+            finally:
+                traktwatched.CHECK_EVERY = old_every
+                fake_trakt.STATE.watched_episodes = {1: [1, 2]}
+                traktwatched.forget()
+            # Switched off in Settings.
+            xbmcaddon.SETTINGS["trakt_watched_mark"] = "false"
+            run("catalog", type="movie")
+            self.assertEqual(find("Sample Film")[1].getLabel().split("  ")[0], "Sample Film (2020)")
+            self.assertNotIn("\u2713", find("Sample Film")[1].getLabel())
+            xbmcaddon.SETTINGS["trakt_watched_mark"] = "true"
 
             # My lists and liked lists.
             run("trakt_lists", kind="mine")

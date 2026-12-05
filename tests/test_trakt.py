@@ -251,6 +251,41 @@ class Client(unittest.TestCase):
         self.assertIn("Can't reach Trakt", trakt.TraktError(0, "timed out").friendly)
 
 
+class WatchedHistory(unittest.TestCase):
+    def setUp(self):
+        from granary import traktwatched
+        self.tw = traktwatched
+        raw = {"movies": [{"plays": 1, "movie": {"title": "Heat", "year": 1995, "ids": {"trakt": 1, "tmdb": 949}}}],
+               "shows": [{"show": {"title": "Slow Horses", "year": 2022, "aired_episodes": 3,
+                                   "ids": {"trakt": 5, "tvdb": 1, "tmdb": 2}},
+                          "seasons": [{"number": 0, "episodes": [{"number": 1, "plays": 1}]},
+                                      {"number": 1, "episodes": [{"number": 1, "plays": 1}, {"number": 2, "plays": 1}]}]}]}
+        self.h = traktwatched.History(traktwatched._slim(raw))
+
+    def test_films_by_id_or_title_and_year(self):
+        self.assertTrue(self.h.movie({"tmdb": "949"}, "x", 0))
+        self.assertTrue(self.h.movie({}, "Heat", 1995))           # a Silo card without ids
+        self.assertFalse(self.h.movie({}, "Heat", 1986))
+        self.assertTrue(self.h.movie({"trakt": 1}, "", 0))
+
+    def test_series_seasons_and_episodes(self):
+        show = self.h.show({}, "Slow Horses", 0)                  # no year or ids on Silo's side
+        self.assertTrue(show)
+        self.assertFalse(self.h.show_complete(show))              # specials don't count: 2 of 3
+        self.assertTrue(self.h.season_complete(show, 1, 2))
+        self.assertFalse(self.h.season_complete(show, 1, 3))
+        self.assertFalse(self.h.season_complete(show, 2, 0))      # nothing aired: no tick
+        self.assertTrue(self.h.episode(show, 1, 2))
+        self.assertFalse(self.h.episode(show, 2, 1))
+        show["eps"]["2"] = [1]
+        self.assertTrue(self.h.show_complete(show))
+
+    def test_empty_history(self):
+        h = self.tw.History(None)
+        self.assertFalse(h.movie({}, "Heat", 1995))
+        self.assertIsNone(h.show({}, "Slow Horses", 2022))
+
+
 class FakeSilo(object):
     def __init__(self, status=None, detail=None, fail=None):
         self.status = status if status is not None else {"requests_enabled": True, "allowed": True}

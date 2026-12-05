@@ -505,3 +505,15 @@ msgstr ""
 msgctxt "#30606"
 msgid "The Trakt account Granary uses. Empty when not signed in."
 msgstr ""
+
+msgctxt "#30607"
+msgid "Tick titles watched on Trakt"
+msgstr ""
+
+msgctxt "#30608"
+msgid "Puts a green tick after films, series, seasons and episodes you've watched on Trakt, everywhere in Granary. A series or season gets it once every aired episode is watched."
+msgstr ""
+
+msgctxt "#30609"
+msgid "Trakt list order"
+msgstr ""

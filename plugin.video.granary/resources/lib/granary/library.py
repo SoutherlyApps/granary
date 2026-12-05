@@ -25,7 +25,8 @@ TTL = 3600
 # What the index keeps of each card: enough to match, and to show a title if
 # its full details can't be read. Lists use fresh details for watched and
 # resume state.
-KEEP = ("type", "title", "original_title", "year", "release_date", "first_air_date", "tmdb_id", "imdb_id", "tvdb_id",
+KEEP = ("type", "title", "original_title", "year", "release_date", "first_air_date", "added_at", "tmdb_id", "imdb_id",
+        "tvdb_id",
         "content_id", "poster_url", "backdrop_url", "overview", "genres", "runtime")
 PAGE = 200
 MAX_PAGES = 200            # 40,000 titles

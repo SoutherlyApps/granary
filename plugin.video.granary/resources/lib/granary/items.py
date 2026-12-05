@@ -95,6 +95,8 @@ def label_for(item, show_series=False):
 
 # Set by the router from the cached Silo download capability.
 OFFER_DOWNLOAD = False
+# Set by the router when signed in to Trakt: item -> True for the watched tick.
+TRAKT_MARK = None
 
 
 def context_menu(item):
@@ -197,7 +199,15 @@ def build(item, client, show_series=False, extra_plot=None, cc=True):
     label = label_for(item, show_series)
     title = item.get("title") or ""
     # Kodi's list views show the title (not our label) for films and
-    # episodes, so the mark goes on both.
+    # episodes, so the marks go on both.
+    if cc and TRAKT_MARK and t in ("movie", "series", "season", "episode"):
+        try:
+            if TRAKT_MARK(item):
+                from granary.traktwatched import TICK
+                label += TICK
+                title += TICK
+        except Exception as exc:  # noqa: BLE001 - the tick is cosmetic; never break a list for it
+            ku.log("trakt tick skipped: %s" % exc)
     if cc and t in PLAYABLE and has_subtitles(item) and ku.setting_bool("show_cc"):
         label += CC_MARK
         title += CC_MARK

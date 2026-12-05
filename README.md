@@ -67,7 +67,7 @@ Watched ticks, resume points and progress go back to Silo while you watch. The o
 
 Silo no longer connects to Trakt, so Granary signs in to Trakt itself: *Settings > Trakt > Sign in to Trakt...* shows a code and the Trakt page to enter it on (auth.trakt.tv/activate). The sign-in belongs to this Kodi, whichever Silo server or profile is in use.
 
-*Trakt* in the main menu then has your **Watchlist**, **My lists**, **Liked lists** (other people's lists you liked), **Collection**, **Popular** and **Trending lists**, and **Search Trakt lists...** (by name, or paste a trakt.tv list link). Lists keep the order their owner chose on Trakt. Seasons and episodes on a list show as their series, once.
+*Trakt* in the main menu then has your **Watchlist**, **My lists**, **Liked lists** (other people's lists you liked), **Collection**, **Popular** and **Trending lists**, and **Search Trakt lists...** (by name, or paste a trakt.tv list link). Lists open in the order their owner chose on Trakt; **Sort:** at the top changes it (added to the list, added to Silo, on Silo first, title, release date, running time, Trakt rating). The Watchlist, the Collection and other lists each remember their own order. Seasons and episodes on a list show as their series, once.
 
 Each title is looked up in your Silo library:
 
@@ -75,6 +75,8 @@ Each title is looked up in your Silo library:
 - **Grey**: it isn't on Silo. Titles not out yet show their date (*out 14 Mar 2027*). Choosing one shows its details, and offers **Request on Silo** when your server takes requests (also in the long-press menu).
 
 Matching uses TMDB for films and TVDB for shows, then the other ids (TMDB, IMDb), then the exact title and year (*The Beast* isn't *Beast*), then the title without a leading The/A/An (a year either side, or no year on Silo's side, when only one title fits). Titles still not found are looked up with Silo's own search, by name, then name and year. The log notes how each search match was made, and the first few titles not found with what Silo's search returned, so Report a problem shows why a title stayed grey. The list title shows how many are on Silo (*Trakt Watchlist - 42 of 120 on Silo*). Trakt lists are kept for 10 minutes and the Silo library index for an hour; *Reload from Trakt* in the long-press menu reads both again.
+
+**Watched on Trakt**: a green ✓ after the title (like the CC mark) shows what you've watched on Trakt, everywhere in Granary, not just in the Trakt menu: films, single episodes, and a season or series once every aired episode of it is watched (specials don't count). It sits apart from Kodi's own watched mark on the left, which is Silo's. Granary checks Trakt's last-activity time at most every 5 minutes and only reads the watched history again when something changed. *Settings > Trakt > Tick titles watched on Trakt* turns it off.
 
 Granary only reads from Trakt for now: it doesn't send what you watch back to Trakt (scrobbling).
 
@@ -183,6 +185,7 @@ Leave room on the Shield: a 4K original can be 50 GB or more.
 | Interface | Watchlist order, Favorites order | date added, newest first |
 | | Items per page (25/50/100), artwork size, quality flags, studio, CC mark, debug logging | 50, large, on, on, on, off |
 | Trakt | Signed in as, Sign in to Trakt, Sign out of Trakt | |
+| | Tick titles watched on Trakt | on |
 | Main menu | Show or hide each main menu entry | all shown |
 
 ## Widgets for skins
@@ -237,7 +240,8 @@ plugin.video.granary/        the add-on (what goes in the zip)
     signin.py     sign-in by code or password, profile + PIN
     trakt.py      Trakt client: device-code sign-in, token refresh, lists (no Kodi imports)
     library.py    the Silo library index Trakt lists are matched against (no Kodi imports)
-    traktui.py    the Trakt menu, grey entries and Request on Silo
+    traktui.py    the Trakt menu, grey entries, sorting and Request on Silo
+    traktwatched.py  the Trakt watched tick: history kept on the device, matched to Silo titles
     trakt_app.py  Granary's Trakt app client ID (and secret, for older Trakt apps); without it the Trakt menu is hidden
 tests/                       unit tests + end-to-end tests against a real Silo server
 tools/build_repo.py          builds the Kodi repository in docs/ (GitHub Pages)

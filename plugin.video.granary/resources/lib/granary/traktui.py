@@ -152,8 +152,10 @@ def forget_lists():
 
 def reload():
     """Read the lists from Trakt and the library from Silo again."""
+    from granary import traktwatched
     forget_lists()
     library.forget(ku.profile_dir())
+    traktwatched.forget()
     xbmc.executebuiltin("Container.Refresh")
 
 
@@ -275,8 +277,9 @@ def nice_date(iso):
     return "%d %s %d" % (d.day, d.strftime("%b"), d.year)
 
 
-def grey_entry(kind, media, today, can_request):
-    """A title that isn't on Silo: grey, not playable."""
+def grey_entry(kind, media, today, can_request, watched=False):
+    """A title that isn't on Silo: grey, not playable. `watched` adds the
+    Trakt tick."""
     title = media.get("title") or "?"
     year = media.get("year")
     out = trakt.release_date(kind, media)
@@ -286,12 +289,16 @@ def grey_entry(kind, media, today, can_request):
         note = "out %s" % nice_date(out)
     elif not out and kind == "movie" and (media.get("status") or "") not in ("released", ""):
         note = (media.get("status") or "").replace("_", " ")
-    shown = "[COLOR %s]%s%s[/COLOR]" % (GREY, label, "  -  " + note if note else "")
+    tick = ""
+    if watched:
+        from granary.traktwatched import TICK
+        tick = TICK
+    shown = "[COLOR %s]%s%s[/COLOR]%s" % (GREY, label, "  -  " + note if note else "", tick)
     li = xbmcgui.ListItem(shown, offscreen=True)
     tag = li.getVideoInfoTag()
     tag.setMediaType("movie" if kind == "movie" else "tvshow")
     # Kodi lists the title, not the label, and adds the year itself.
-    tag.setTitle("[COLOR %s]%s%s[/COLOR]" % (GREY, title, "  -  " + note if note else ""))
+    tag.setTitle("[COLOR %s]%s%s[/COLOR]%s" % (GREY, title, "  -  " + note if note else "", tick))
     if kind == "show":
         tag.setTvShowTitle(title)
     first = "Not on your Silo server." if not note.startswith("out") else \
@@ -341,12 +348,89 @@ def grey_entry(kind, media, today, can_request):
     return items.url(**params), li, True
 
 
-def on_silo_entry(card, detail, silo):
-    built = items.build(detail or card, silo)
+def on_silo_entry(card, detail, silo, kind=None, media=None):
+    item = dict(detail or card)
+    if media:
+        # The exact Trakt title, for the watched tick.
+        item["_trakt"] = {"kind": kind, "ids": media.get("ids"), "title": media.get("title"), "year": media.get("year")}
+    built = items.build(item, silo)
     if built:
         built[1].setProperty("granary.on_silo", "true")
         built[1].addContextMenuItems([("Reload from Trakt", items.run_plugin(action="trakt_reload"))])
     return built
+
+
+# ------------------------------------------------------------------ sorting
+SORTS = [
+    ("List order (as on Trakt)", "list"),
+    ("Added to the list (newest first)", "-listed"),
+    ("Added to the list (oldest first)", "listed"),
+    ("Added to Silo (newest first)", "-silo_added"),
+    ("On Silo first", "on_silo"),
+    ("Title A-Z", "title"),
+    ("Title Z-A", "-title"),
+    ("Release date (newest first)", "-released"),
+    ("Release date (oldest first)", "released"),
+    ("Running time (shortest first)", "runtime"),
+    ("Running time (longest first)", "-runtime"),
+    ("Trakt rating (highest first)", "-rating"),
+]
+SORT_SECTIONS = {"watchlist": "trakt_sort_watchlist", "collection": "trakt_sort_collection", "list": "trakt_sort_lists"}
+
+
+def sort_key(section):
+    want = ku.setting("trakt_sort_" + {"watchlist": "watchlist", "collection": "collection"}.get(section, "lists"))
+    return want if want in [k for _, k in SORTS] else "list"
+
+
+def sort_label(key):
+    return dict((k, label) for label, k in SORTS).get(key, SORTS[0][0])
+
+
+def _sort_value(key, row, card):
+    kind, media = trakt.media_of(row)
+    media = media or {}
+    if key == "listed":
+        return row.get("listed_at") or None
+    if key == "silo_added":
+        return (card or {}).get("added_at") or None
+    if key == "title":
+        return trakt._title_key(media.get("title") or "") or None
+    if key == "released":
+        return trakt.release_date(kind, media) or None
+    if key == "runtime":
+        return media.get("runtime") or None
+    if key == "rating":
+        return media.get("rating") or None
+    return None
+
+
+def apply_sort(pairs, key):
+    """Sort (row, Silo card) pairs; titles without the value go last, in
+    list order. 'list' keeps the order the list's owner chose."""
+    if key == "list":
+        return list(pairs)
+    if key == "on_silo":
+        return [p for p in pairs if p[1]] + [p for p in pairs if not p[1]]
+    field = key.lstrip("-")
+    have, without = [], []
+    for p in pairs:
+        v = _sort_value(field, *p)
+        (have if v is not None else without).append((v, p))
+    have.sort(key=lambda x: x[0], reverse=key.startswith("-"))
+    return [p for _, p in have] + [p for _, p in without]
+
+
+def choose_sort(ctx):
+    section = ctx.p("section") or "list"
+    current = sort_key(section)
+    keys = [k for _, k in SORTS]
+    idx = xbmcgui.Dialog().select("Sort by", [label for label, _ in SORTS], preselect=keys.index(current))
+    if idx < 0:
+        return
+    ku.set_setting(SORT_SECTIONS.get(section, SORT_SECTIONS["list"]), keys[idx])
+    params = {k: v for k, v in ctx.params.items() if k not in ("action", "section", "start")}
+    xbmc.executebuiltin("Container.Update(%s,replace)" % items.url(action="trakt_list", **params))
 
 
 SEARCH_WORKERS = 6
@@ -427,19 +511,30 @@ def show_rows(ctx, rows, sort, title, **page_params):
     rows = trakt.sort_rows(trakt.collapse(rows), *sort)
     matched = match_rows(ctx.client, rows, title)
     have = sum(1 for m in matched if m)
+    section = "list" if page_params.get("kind") not in ("watchlist", "collection") else page_params["kind"]
+    order = sort_key(section)
+    pairs = apply_sort(list(zip(rows, matched)), order)
     start = int(ctx.p("start") or 0)
     size = ku.page_size()
-    page = list(zip(rows, matched))[start:start + size]
+    page = pairs[start:start + size]
     details = agenda.details(ctx.client, [m for _, m in page if m])
     today = datetime.date.today().isoformat()
     can_request = requests_open(ctx.client) if have < len(rows) else False
     entries, kinds = [], set()
+    if not start and rows:
+        params = {k: v for k, v in page_params.items() if v is not None}
+        url, li, folder = items.folder_item("[B]Sort:[/B] %s" % sort_label(order), "trakt_sort", "DefaultIconInfo.png",
+                                            "Change the order of this list.", section=section, **params)
+        li.setProperty("SpecialSort", "top")
+        entries.append((url, li, folder))
     for r, card in page:
         kind, media = trakt.media_of(r)
         kinds.add(kind)
         try:
-            built = on_silo_entry(card, details.get(card.get("content_id")), ctx.client) if card else \
-                grey_entry(kind, media, today, can_request)
+            if card:
+                built = on_silo_entry(card, details.get(card.get("content_id")), ctx.client, kind, media)
+            else:
+                built = grey_entry(kind, media, today, can_request, _watched_grey(kind, media))
         except Exception as exc:  # noqa: BLE001 - one odd row must not take the list down
             ku.log("trakt row skipped: %s" % exc, xbmc.LOGWARNING)
             built = None
@@ -452,6 +547,19 @@ def show_rows(ctx, rows, sort, title, **page_params):
         entries.append(items.folder_item("This list is empty", "trakt"))
     router._finish(ctx, entries, content,
                    category="%s - %d of %d on Silo" % (title, have, len(rows)) if rows else title)
+
+
+def _watched_grey(kind, media):
+    """Watched on Trakt, for a title that isn't on Silo."""
+    if not items.TRAKT_MARK:
+        return False
+    item = {"type": "movie" if kind == "movie" else "series", "title": media.get("title"), "year": media.get("year"),
+            "_trakt": {"kind": kind, "ids": media.get("ids"), "title": media.get("title"), "year": media.get("year")}}
+    try:
+        return bool(items.TRAKT_MARK(item))
+    except Exception as exc:  # noqa: BLE001 - the tick is cosmetic
+        ku.log("trakt tick skipped: %s" % exc)
+        return False
 
 
 # ------------------------------------------------------------------ menus

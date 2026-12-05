@@ -27,6 +27,9 @@ class Ctx(object):
         self.client = ku.client()
         from granary import downloads
         items.OFFER_DOWNLOAD = downloads.allowed_cached(self.client.state)
+        from granary import traktwatched
+        items.TRAKT_MARK = traktwatched.marker() if self.params.get("action") not in ("play", "play_download") \
+            else None
 
     def p(self, key, default=None):
         return self.params.get(key, default)
@@ -330,6 +333,7 @@ def seasons(ctx):
             s["poster_url"] = series.get("poster_url")
         s.setdefault("backdrop_url", series.get("backdrop_url"))
         s.setdefault("overview", series.get("overview") if not s.get("overview") else s["overview"])
+        s["_series"] = series
     entries = _entries(ctx, lst, show_series=False)
     _finish(ctx, entries, "seasons", category=series.get("title"))
 
@@ -349,6 +353,7 @@ def episodes(ctx):
         e.setdefault("series_backdrop_url", series.get("backdrop_url"))
         if series.get("genres"):
             e.setdefault("genres", series["genres"])
+        e["_series"] = series
     entries = _entries(ctx, lst, show_series=False)
     xbmcplugin.addSortMethod(ctx.handle, xbmcplugin.SORT_METHOD_EPISODE)
     title = series.get("title")
@@ -575,7 +580,8 @@ def _traktui():
     return traktui
 
 
-TRAKT_DIALOGS = ("trakt_signin", "trakt_signout", "trakt_missing", "trakt_request", "trakt_reload", "trakt_info")
+TRAKT_DIALOGS = ("trakt_signin", "trakt_signout", "trakt_missing", "trakt_request", "trakt_reload", "trakt_info",
+                 "trakt_sort")
 
 
 def trakt_dialog(ctx, action):
@@ -594,6 +600,8 @@ def trakt_dialog(ctx, action):
             tu.request_on_silo(ctx.client, ctx.params)
         elif action == "trakt_reload":
             tu.reload()
+        elif action == "trakt_sort":
+            tu.choose_sort(ctx)
         elif action == "trakt_info":
             tu.not_configured_dialog()
     except trakt.NotConfigured:
