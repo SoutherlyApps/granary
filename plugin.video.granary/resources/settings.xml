@@ -158,6 +158,11 @@
                     </dependencies>
                     <control type="list" format="string"/>
                 </setting>
+                <setting id="credits_watched" type="boolean" label="30266" help="30267">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
             </group>
             <group id="3" label="30240">
                 <setting id="download_path" type="path" label="30241" help="30242">

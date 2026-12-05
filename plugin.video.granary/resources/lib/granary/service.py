@@ -17,7 +17,6 @@ REPORT_EVERY = 10.0  # seconds
 CALL_TIMEOUT = 8         # seconds, for the service's calls to Silo
 START_CHECK_DELAY = 4.0  # seconds after playback starts
 STARTUP_GRACE = 15.0     # buffering this soon after start is start-up, not a stall
-END_MARGIN = 60.0        # Kodi "ended" playback this close to the end: it really ended
 RECOVER_FOR = 300        # after a lost connection, keep trying to reach Silo this long (seconds)
 RECOVER_EVERY = 5
 REWIND = 10.0            # pick up a little before where it stopped
@@ -333,6 +332,11 @@ class GranaryPlayer(xbmc.Player):
             self.report(force=True)
 
     def onPlayBackStopped(self):
+        s = self.session
+        if s and at_end(s) and ku.setting_bool("credits_watched", True):
+            ku.log("stopped at %s, in the end credits (from %s): counted as watched" % (
+                pb.fmt_duration(s.position), pb.fmt_duration(end_starts(s))))
+            return self.finish(ended=True)
         self.finish()
 
     def onPlayBackEnded(self):
@@ -380,12 +384,37 @@ class GranaryPlayer(xbmc.Player):
             self.recovering = False
 
 
+def end_starts(s):
+    """Where "the end" of a film or episode starts (timeline seconds): Silo's
+    end-credits marker, else the last 5% of a film (3 to 10 minutes) or 3% of
+    an episode (1 to 3 minutes), never more than the last 10%. None when the
+    length isn't known."""
+    total = s.kodi_total or s.duration
+    if not total:
+        return None
+    credits = None
+    if s.skip and s.skip.segments:
+        from granary import skipper
+        credits = skipper.end_credits(s.skip.segments)
+    if credits and total * 0.5 < credits["start"] < total:
+        return float(credits["start"])
+    if s.media_type == "episode":
+        margin = min(max(60.0, 0.03 * total), 180.0)
+    else:
+        margin = min(max(180.0, 0.05 * total), 600.0)
+    return total - min(margin, 0.1 * total)     # a short film: no more than its last 10%
+
+
+def at_end(s):
+    start = end_starts(s)
+    return start is not None and s.position >= start
+
+
 def cut_short(s):
-    """True when Kodi ended a Silo stream well before its end."""
+    """True when Kodi ended a Silo stream before its end (credits)."""
     if s.local:
         return False
-    total = s.kodi_total or s.duration
-    return bool(total) and s.position < total - END_MARGIN
+    return end_starts(s) is not None and not at_end(s)
 
 
 def silo_reachable(client):

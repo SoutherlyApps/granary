@@ -517,3 +517,11 @@ msgstr ""
 msgctxt "#30609"
 msgid "Trakt list order"
 msgstr ""
+
+msgctxt "#30266"
+msgid "Stopping in the end credits counts as watched"
+msgstr ""
+
+msgctxt "#30267"
+msgid "Stop during the end credits (Silo's credits marker, or the last few minutes when there is none) and the film or episode is marked as watched."
+msgstr ""

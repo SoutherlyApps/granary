@@ -138,6 +138,63 @@ class LostConnection(unittest.TestCase):
         self.assertEqual(len([b for b in xbmc.BUILTINS if b.startswith("PlayMedia(")]), 1)
 
 
+class Skip(object):
+    def __init__(self, segments):
+        self.segments = segments
+
+    def close(self):
+        pass
+
+
+class Credits(unittest.TestCase):
+    def setUp(self):
+        self.player = service.GranaryPlayer()
+        self.player.client = FakeSilo()
+
+    def stop_at(self, pos, segments=None, media_type="movie", total=9000.0):
+        s = session(pos, total)
+        s.media_type = media_type
+        if segments is not None:
+            s.skip = Skip(segments)
+        self.player.client.stops = []
+        self.player.session = s
+        self.player.onPlayBackStopped()
+        return self.player.client.stops[0][1]
+
+    def test_stop_in_the_credits_marker_counts_as_watched(self):
+        credits = [{"kind": "intro", "start": 30.0, "end": 90.0}, {"kind": "credits", "start": 8400.0, "end": 9000.0}]
+        self.assertEqual(self.stop_at(8500.0, credits), 9000.0)       # 8.3 minutes before the end
+        self.assertEqual(self.stop_at(8300.0, credits), 8300.0)       # just before the credits
+
+    def test_no_marker_uses_the_last_part(self):
+        self.assertEqual(self.stop_at(8600.0, []), 9000.0)            # film: last 5% (450 s here)
+        self.assertEqual(self.stop_at(8500.0, []), 8500.0)
+        self.assertEqual(self.stop_at(1450.0, [], "episode", 1500.0), 1500.0)   # episode: last 60 s at least
+        self.assertEqual(self.stop_at(1400.0, [], "episode", 1500.0), 1400.0)
+        self.assertEqual(self.stop_at(5800.0, None, "movie", 6000.0), 6000.0)   # markers not loaded yet: 3 min
+
+    def test_a_short_film_only_its_last_tenth(self):
+        self.assertEqual(self.stop_at(21.5, [], "movie", 30.0), 21.5)
+        self.assertEqual(self.stop_at(28.0, [], "movie", 30.0), 30.0)
+        # A credits marker in the first half is ignored.
+        self.assertEqual(self.stop_at(2000.0, [{"kind": "credits", "start": 1000.0, "end": 1100.0}]), 2000.0)
+
+    def test_setting_off(self):
+        import xbmcaddon
+        xbmcaddon.SETTINGS["credits_watched"] = "false"
+        try:
+            self.assertEqual(self.stop_at(8600.0, []), 8600.0)
+        finally:
+            xbmcaddon.SETTINGS.pop("credits_watched", None)
+
+    def test_a_drop_in_the_credits_is_the_end_not_a_lost_connection(self):
+        s = session(8500.0)
+        s.skip = Skip([{"kind": "credits", "start": 8400.0, "end": 9000.0}])
+        self.assertFalse(service.cut_short(s))
+        s.position = 8300.0
+        self.assertTrue(service.cut_short(s))
+
+
 class FakeCatalog(object):
     """Silo's catalog: `titles` cards, paged and sorted like the real one."""
 

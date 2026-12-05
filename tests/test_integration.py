@@ -997,10 +997,11 @@ class GranaryEndToEnd(unittest.TestCase):
             xbmc.Player.playing = False
             player.onPlayBackStopped()
 
-            # Off: nothing is looked up or shown.
+            # Off: nothing is shown (the markers are still read: the end
+            # credits tell where "the end" starts).
             xbmcaddon.SETTINGS.update(skip_intro="2", skip_credits="2", up_next="false")
             player, skip = self._start_episode(ep1)
-            self.assertEqual(skip.segments, [])
+            self.assertIsNone(skip.next_ep)
             self._tick(player, 2.0)
             self._tick(player, 15.0)
             self.assertEqual(xbmcgui.OPEN_DIALOGS, [])

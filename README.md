@@ -127,7 +127,8 @@ The Watchlist and Favorites order is remembered. It's also under **Settings → 
 - **Direct play first.** Kodi on the Shield plays nearly everything (HEVC, HDR10, Dolby Vision 5/8, TrueHD/DTS passthrough), so Granary asks Silo for the original file and Kodi plays it untouched. All audio and subtitle tracks remain switchable in Kodi's player as usual.
 - **Server conversion as a fallback.** When the original can't be sent as is, Silo converts it and Granary plays that HLS stream instead. Causes include: above *Maximum resolution*, an admin bitrate limit, remote access caps, or AV1 (the 2019 Shield has no AV1 decoder).
 - **External subtitles** (`.srt`/`.ass` files next to the video on the server) are added to the subtitle list automatically.
-- **A dropped connection.** When the internet drops, Kodi gives up on a stream once its buffer runs out (it treats it as the end of the file). Granary tells a real ending from that: it reports where playback really stopped (not "watched"), shows *Connection to Silo lost - reconnecting*, checks for Silo every few seconds for up to 5 minutes, and carries on from just before that point, same file, when Silo answers. Cancel stops it there; play the title again to resume. A bigger Kodi buffer rides out short drops without stopping at all: on Kodi 21, *Settings > Services > Caching* (expert settings level), memory size.
+- **A dropped connection.** When the stream's connection drops, Kodi reconnects straight away (twice, by default) and keeps playing from its buffer meanwhile; once the buffer runs out with Silo still unreachable, it ends playback as if the file had ended. That's Kodi's player, the same for any add-on streaming over the internet (a Plex or Jellyfin server at home isn't affected by an internet outage). Granary tells a real ending from that: it reports where playback really stopped (not "watched"), shows *Connection to Silo lost - reconnecting*, checks for Silo every few seconds for up to 5 minutes, and carries on from just before that point, same file, when Silo answers. Cancel stops it there; play the title again to resume. A bigger Kodi buffer rides out longer drops without stopping at all (Kodi's cache settings: memory size).
+- **Stopping in the end credits counts as watched.** "The end" starts at Silo's end-credits marker; without one, the last 5% of a film (3 to 10 minutes) or 3% of an episode (1 to 3 minutes), never more than the last tenth. Stop there and the title is marked watched (*Settings > Playback > Stopping in the end credits counts as watched* to turn it off). A connection that drops there is the end too, not a lost connection.
 
 ## Skip intro, Skip credits and Up Next
 
@@ -143,6 +144,7 @@ When Silo knows where a film's or episode's intro, recap or end credits are (its
 | Credits | Show a Skip button / Skip automatically / Off (on series with Up Next on, the Up Next card replaces the button) | Show a Skip button |
 | Up Next for series | on / off | on |
 | Up Next countdown (advanced) | 10 / 15 / 20 / 30 seconds | 15 |
+| Stopping in the end credits counts as watched | on / off | on |
 
 ## Saved servers
 

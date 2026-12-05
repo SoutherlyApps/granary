@@ -213,12 +213,12 @@ class Controller(object):
     def _load(self, client):
         s = self.s
         try:
-            if (ku.setting_int("skip_intro", ASK) != OFF or ku.setting_int("skip_credits", ASK) != OFF
-                    or ku.setting_bool("up_next")):
-                watch = client.watch(s.content_id, s.file_id)
-                self.segments = segments_of(watch, s.file_id)
-                if self.is_episode and ku.setting_bool("up_next"):
-                    self.next_ep = next_episode(client, watch)
+            # Always read: the end credits also tell where "the end" starts
+            # (stopping there counts as watched), even with the buttons off.
+            watch = client.watch(s.content_id, s.file_id)
+            self.segments = segments_of(watch, s.file_id)
+            if self.is_episode and ku.setting_bool("up_next"):
+                self.next_ep = next_episode(client, watch)
             if self.segments:
                 ku.log("markers: %s" % ", ".join("%s %s-%s" % (m["kind"], _t(m["start"]), _t(m["end"]))
                                                  for m in self.segments))
