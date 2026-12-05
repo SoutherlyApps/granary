@@ -278,6 +278,19 @@
                     <default>true</default>
                     <control type="toggle"/>
                 </setting>
+                <setting id="rt_scores" type="integer" label="30340" help="30341">
+                    <level>0</level>
+                    <default>1</default>
+                    <constraints>
+                        <options>
+                            <option label="30342">0</option>
+                            <option label="30343">1</option>
+                            <option label="30344">2</option>
+                            <option label="30345">3</option>
+                        </options>
+                    </constraints>
+                    <control type="list" format="string"/>
+                </setting>
                 <setting id="debug_log" type="boolean" label="30309">
                     <level>2</level>
                     <default>false</default>

@@ -139,6 +139,48 @@ def has_subtitles(item):
 
 CC_MARK = "  [COLOR FFB8B0A0][LIGHT][CC][/LIGHT][/COLOR]"
 
+# Rotten Tomatoes, from Silo (only when the server's admin shows that source:
+# catalog.extra_rating_sources). Plain text, no Rotten Tomatoes artwork.
+RT_FRESH = 60
+RT_COLOURS = {"critic": ("FFFA4B2A", "FF6DBE45"),      # fresh red, rotten green
+              "audience": ("FFF5B819", "FF9AA0A6")}   # liked gold, disliked grey
+RT_OFF, RT_TITLE, RT_PLOT, RT_BOTH = 0, 1, 2, 3
+
+
+def rt_scores(item):
+    """(critics, audience) percentages, None where Silo has none."""
+    out = []
+    for key in ("rating_rt_critic", "rating_rt_audience"):
+        try:
+            v = item.get(key)
+            out.append(int(round(float(v))) if v not in (None, "") else None)
+        except (TypeError, ValueError):
+            out.append(None)
+    return tuple(out)
+
+
+def _rt(kind, score, text):
+    fresh, rotten = RT_COLOURS[kind]
+    return "[COLOR %s]%s[/COLOR]" % (fresh if score >= RT_FRESH else rotten, text)
+
+
+def rt_after_title(critic, audience):
+    parts = []
+    if critic is not None:
+        parts.append(_rt("critic", critic, "%d%%" % critic))
+    if audience is not None:
+        parts.append(_rt("audience", audience, "%d%%" % audience))
+    return "  [LIGHT]%s[/LIGHT]" % " ".join(parts) if parts else ""
+
+
+def rt_plot_line(critic, audience):
+    parts = []
+    if critic is not None:
+        parts.append(_rt("critic", critic, "RT %d%%" % critic))
+    if audience is not None:
+        parts.append(_rt("audience", audience, "RT Audience %d%%" % audience))
+    return "  \u00b7  ".join(parts)
+
 # Silo's overlay_summary spellings → what Kodi's media flags expect.
 RESOLUTIONS = {"2160p": (3840, 2160), "1440p": (2560, 1440), "1080p": (1920, 1080), "1080i": (1920, 1080),
                "720p": (1280, 720), "576p": (720, 576), "576i": (720, 576), "480p": (720, 480), "480i": (720, 480)}
@@ -200,6 +242,12 @@ def build(item, client, show_series=False, extra_plot=None, cc=True):
     title = item.get("title") or ""
     # Kodi's list views show the title (not our label) for films and
     # episodes, so the marks go on both.
+    # Rotten Tomatoes first, then the Trakt mark, then CC.
+    critic, audience = rt_scores(item) if t in ("movie", "series") else (None, None)
+    rt_mode = ku.setting_int("rt_scores", RT_TITLE) if (critic is not None or audience is not None) else RT_OFF
+    if cc and rt_mode in (RT_TITLE, RT_BOTH):
+        label += rt_after_title(critic, audience)
+        title += rt_after_title(critic, audience)
     if cc and TRAKT_MARK and t in ("movie", "series", "season", "episode"):
         try:
             if TRAKT_MARK(item):
@@ -216,6 +264,8 @@ def build(item, client, show_series=False, extra_plot=None, cc=True):
     tag.setMediaType(MEDIA_TYPE.get(t, "video"))
     tag.setTitle(title)
     plot = item.get("overview") or ""
+    if rt_mode in (RT_PLOT, RT_BOTH):
+        plot = (rt_plot_line(critic, audience) + "\n\n" + plot).strip()
     if extra_plot:
         plot = (extra_plot + "\n\n" + plot).strip()
     if plot:
@@ -242,6 +292,11 @@ def build(item, client, show_series=False, extra_plot=None, cc=True):
             tag.setRating(float(rating), 0, "imdb" if item.get("rating_imdb") else "tmdb", True)
         except (TypeError, ValueError):
             pass
+    # For skins that show Rotten Tomatoes with their own artwork (the
+    # names other add-ons use), whatever the setting above.
+    for name, score in (("tomatometerallcritics", critic), ("tomatometerallaudience", audience)):
+        if score is not None:
+            tag.setRating(score / 10.0, 0, name, False)
     ids = {}
     for k in ("tmdb_id", "imdb_id", "tvdb_id"):
         if item.get(k):

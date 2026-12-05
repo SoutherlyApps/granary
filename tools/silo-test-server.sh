@@ -12,7 +12,8 @@
 #   Another Film (2019)      one 720p file
 #   Multi Track Film (2018)  two audio tracks, an embedded and an external subtitle
 #   Sample Show (2021)       two seasons
-# NFO files give them TMDB ids, so Silo groups versions offline.
+# NFO files give them TMDB ids, so Silo groups versions offline, and two
+# films Rotten Tomatoes scores.
 set -euo pipefail
 
 WORK=${WORK:-/var/tmp/granary-silo}
@@ -75,10 +76,12 @@ gen() { # file size seconds tone
   [ -f "$1" ] || ffmpeg -loglevel error -y -f lavfi -i "testsrc2=size=$2:rate=24" -f lavfi -i "sine=frequency=$4:sample_rate=48000" \
     -t "$3" -c:v libx264 -preset ultrafast -crf 35 -c:a aac -b:a 64k -metadata:s:a:0 language=eng "$1"
 }
-nfo_movie() { # dir title year tmdb
+nfo_movie() { # dir title year tmdb [rt-critics rt-audience]
+  local rt=""
+  [ -n "${5:-}" ] && rt="<ratings><rating name=\"tomatometerallcritics\" max=\"100\"><value>$5</value><votes>250</votes></rating><rating name=\"tomatometerallaudience\" max=\"100\"><value>$6</value><votes>5000</votes></rating></ratings>"
   cat > "$1/movie.nfo" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
-<movie><title>$2</title><year>$3</year><plot>Sample film for Granary tests.</plot><genre>Drama</genre><genre>Test</genre><mpaa>PG-13</mpaa><premiered>$3-05-01</premiered><uniqueid type="tmdb" default="true">$4</uniqueid></movie>
+<movie><title>$2</title><year>$3</year><plot>Sample film for Granary tests.</plot><genre>Drama</genre><genre>Test</genre><mpaa>PG-13</mpaa><premiered>$3-05-01</premiered><uniqueid type="tmdb" default="true">$4</uniqueid>$rt</movie>
 EOF
 }
 S="$MEDIA/movies/Sample Film (2020)"; A="$MEDIA/movies/Another Film (2019)"; T="$MEDIA/movies/Multi Track Film (2018)"
@@ -88,8 +91,8 @@ gen "$S/Sample Film (2020) - 2160p.mkv" 3840x2160 30 440
 gen "$S/Sample Film (2020) - 1080p.mkv" 1920x1080 30 440
 gen "$S/Sample Film (2020) {edition-Director's Cut} - 1080p.mkv" 1920x1080 45 660
 gen "$A/Another Film (2019).mp4" 1280x720 25 330
-nfo_movie "$S" "Sample Film" 2020 900001
-nfo_movie "$A" "Another Film" 2019 900002
+nfo_movie "$S" "Sample Film" 2020 900001 87 92      # Rotten Tomatoes: fresh, liked
+nfo_movie "$A" "Another Film" 2019 900002 45 30     # rotten, disliked
 if [ ! -f "$T/Multi Track Film (2018).mkv" ]; then
   printf '1\n00:00:01,000 --> 00:00:05,000\nHello from an external subtitle\n' > "$T/Multi Track Film (2018).en.srt"
   printf '1\n00:00:01,000 --> 00:00:05,000\nEmbedded English\n' > "$WORK/emb.srt"
@@ -147,6 +150,10 @@ curl -s -X POST $API/admin/users -H "$AUTH" -H 'Content-Type: application/json' 
 ETAG=$(curl -sf -D - -o /dev/null $API/admin/settings -H "$AUTH" | tr -d '\r' | sed -n 's/^[Ee][Tt]ag: //p')
 curl -s -X PUT $API/admin/settings -H "$AUTH" -H "If-Match: $ETAG" -H 'Content-Type: application/json' \
   -d '{"values":{"download.enabled":"true","download.transcode_enabled":"true"}}' >/dev/null || true
+# Rotten Tomatoes scores (from the NFO files) shown to clients: off by default.
+ETAG=$(curl -sf -D - -o /dev/null $API/admin/settings -H "$AUTH" | tr -d '\r' | sed -n 's/^[Ee][Tt]ag: //p')
+curl -s -X PUT $API/admin/settings -H "$AUTH" -H "If-Match: $ETAG" -H 'Content-Type: application/json' \
+  -d '{"values":{"catalog.extra_rating_sources":"rt_critic,rt_audience"}}' >/dev/null || true
 for id in $(curl -sf $API/libraries -H "$AUTH" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(" ".join(l["id"] for l in (d["items"] if isinstance(d,dict) else d)))'); do
   curl -sf -X POST $API/scan -H "$AUTH" -H 'Content-Type: application/json' -d "{\"library_id\":\"$id\"}" >/dev/null
 done

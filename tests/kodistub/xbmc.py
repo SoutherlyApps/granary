@@ -94,6 +94,10 @@ class InfoTagVideo(object):
     def addAudioStream(self, s):
         self.streams["audio"].append(s)
 
+    def setRating(self, *a):
+        self.data["rating"] = a
+        self.data.setdefault("ratings", []).append(a)
+
     def __getattr__(self, name):
         if name.startswith("set"):
             def setter(*a, **k):

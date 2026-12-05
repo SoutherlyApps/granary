@@ -110,6 +110,7 @@ class GranaryEndToEnd(unittest.TestCase):
     def setUpClass(cls):
         shutil.rmtree(PROFILE_DIR, ignore_errors=True)
         xbmcaddon.SETTINGS["server_url"] = URL
+        xbmcaddon.SETTINGS["rt_scores"] = "0"      # labels as they were; test_57 turns them on
         cls.token = raw_login()
         cls.profile = admin_call("GET", "/profiles", token=cls.token)["items"][0]["id"]
         # Clean slate for the sample items.
@@ -1488,6 +1489,43 @@ class GranaryEndToEnd(unittest.TestCase):
                                             "series_title": "Sample Show", "season": 1, "episode": 2})
         discard_pending()
         ku.take_pending()
+
+    def test_57_rotten_tomatoes_scores(self):
+        # The test server shows Rotten Tomatoes (Sample Film 87/92, Another Film 45/30).
+        fresh, rotten, liked, disliked = "FFFA4B2A", "FF6DBE45", "FFF5B819", "FF9AA0A6"
+        try:
+            xbmcaddon.SETTINGS["rt_scores"] = "1"
+            run("catalog", type="movie")
+            sample = find("Sample Film")[1]
+            self.assertEqual(sample.getLabel(), "Sample Film (2020)  [LIGHT][COLOR %s]87%%[/COLOR] [COLOR %s]92%%[/COLOR]"
+                             "[/LIGHT]" % (fresh, liked))
+            self.assertIn("[COLOR %s]45%%[/COLOR] [COLOR %s]30%%[/COLOR]" % (rotten, disliked),
+                          find("Another Film")[1].getLabel())
+            self.assertEqual(find("Pcm Film")[1].getLabel(), "Pcm Film (2015)")          # no scores
+            self.assertIn("87%", sample.tag.data["title"])
+            self.assertEqual(sample.tag.data["ratings"], [(8.7, 0, "tomatometerallcritics", False),
+                                                          (9.2, 0, "tomatometerallaudience", False)])
+            self.assertNotIn("RT ", sample.tag.data.get("plot", ""))
+
+            xbmcaddon.SETTINGS["rt_scores"] = "2"
+            run("catalog", type="movie")
+            sample = find("Sample Film")[1]
+            self.assertEqual(sample.getLabel(), "Sample Film (2020)")
+            self.assertTrue(sample.tag.data["plot"].startswith(
+                "[COLOR %s]RT 87%%[/COLOR]  \u00b7  [COLOR %s]RT Audience 92%%[/COLOR]\n\n" % (fresh, liked)))
+
+            xbmcaddon.SETTINGS["rt_scores"] = "3"
+            run("catalog", type="movie")
+            sample = find("Sample Film")[1]
+            self.assertIn("87%", sample.getLabel())
+            self.assertIn("RT Audience 92%", sample.tag.data["plot"])
+
+            xbmcaddon.SETTINGS["rt_scores"] = "0"
+            run("catalog", type="movie")
+            self.assertEqual(find("Sample Film")[1].getLabel(), "Sample Film (2020)")
+            self.assertNotIn("RT ", find("Sample Film")[1].tag.data.get("plot", ""))
+        finally:
+            xbmcaddon.SETTINGS["rt_scores"] = "0"
 
     def test_99_sign_out(self):
         answer(True)

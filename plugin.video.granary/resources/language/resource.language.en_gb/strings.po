@@ -561,3 +561,27 @@ msgstr ""
 msgctxt "#30618"
 msgid "Text: [Seen]"
 msgstr ""
+
+msgctxt "#30340"
+msgid "Rotten Tomatoes scores"
+msgstr ""
+
+msgctxt "#30341"
+msgid "Critics and audience scores from your Silo server, in colour: critics red when fresh (60% or more), green when rotten; audience gold or grey. Shown only when the server's administrator has turned on Rotten Tomatoes as a rating source."
+msgstr ""
+
+msgctxt "#30342"
+msgid "Off"
+msgstr ""
+
+msgctxt "#30343"
+msgid "After the title"
+msgstr ""
+
+msgctxt "#30344"
+msgid "Top of the plot"
+msgstr ""
+
+msgctxt "#30345"
+msgid "After the title and in the plot"
+msgstr ""
