@@ -1304,10 +1304,10 @@ class GranaryEndToEnd(unittest.TestCase):
             from granary import library
             real_fetch = library.fetch_cards
 
-            def poor_fetch(client, image_size="medium", log=None):
-                cards = [dict((k, v) for k, v in c.items() if k not in ("tmdb_id", "tvdb_id", "imdb_id", "year",
-                                                                        "release_date"))
-                         for c in real_fetch(client, image_size, log)]
+            def poor_fetch(client, log=None, *a, **k):
+                cards = [dict((k2, v) for k2, v in c.items() if k2 not in ("tmdb_id", "tvdb_id", "imdb_id", "year",
+                                                                           "release_date"))
+                         for c in real_fetch(client, log)]
                 return [c for c in cards if c["title"] not in ("Sample Show", "Pcm Film")]
             library.fetch_cards = poor_fetch
             try:

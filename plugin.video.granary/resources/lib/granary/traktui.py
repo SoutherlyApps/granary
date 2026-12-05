@@ -154,7 +154,7 @@ def reload():
     """Read the lists from Trakt and the library from Silo again."""
     from granary import traktwatched
     forget_lists()
-    library.forget(ku.profile_dir())
+    library.forget(ku.profile_dir(), index=True)
     traktwatched.forget()
     xbmc.executebuiltin("Container.Refresh")
 
@@ -433,7 +433,7 @@ def choose_sort(ctx):
     xbmc.executebuiltin("Container.Update(%s,replace)" % items.url(action="trakt_list", **params))
 
 
-SEARCH_WORKERS = 6
+SEARCH_WORKERS = 8
 MISSES_LOGGED = 10
 
 
@@ -443,8 +443,8 @@ def match_rows(silo, rows, list_name=""):
     searched. Search answers are kept for an hour."""
     started = time.time()
     folder = ku.profile_dir()
-    idx = library.load(silo, folder, ku.image_size(), log=ku.log)
-    cache = library.SearchCache(folder, idx.key)
+    idx = library.ensure(silo, folder, log=ku.log) or library.Index([])
+    cache = library.SearchCache(folder, library.cache_key(silo))
     today = datetime.date.today().isoformat()
     matched, todo = [], []
     for i, r in enumerate(rows):
@@ -457,8 +457,8 @@ def match_rows(silo, rows, list_name=""):
         if out and out > today:
             continue
         qkey = cache.qkey(kind, media.get("ids"), media.get("title"), media.get("year"))
-        if qkey in cache.hits:
-            matched[i] = cache.hits[qkey] or None
+        if qkey in cache:
+            matched[i] = cache.get(qkey)
         else:
             todo.append((i, kind, media, qkey))
     by_index = sum(1 for m in matched if m)
@@ -497,7 +497,7 @@ def match_rows(silo, rows, list_name=""):
                             "'%s' (%s) tmdb %s tvdb %s" % (c.get("title"), library._year(c), c.get("tmdb_id"),
                                                           c.get("tvdb_id")) for c in (seen or [])) or how or "nothing"))
                 if not (how or "").startswith("search failed"):
-                    cache.hits[qkey] = card or ""
+                    cache.put(qkey, card)
         cache.save()
     ku.log("trakt list %s: %d titles, %d by the library index, %d by Silo search, %d searched, %d not on Silo, %.1f s"
            % (list_name or "?", len(rows), by_index, found, len(todo), sum(1 for m in matched if not m),

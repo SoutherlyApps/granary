@@ -270,9 +270,10 @@ def stop_orphan(client):
         ku.log("could not close unused session: %s" % exc)
 
 
-def play(handle, content_id, ask=False, start=None, kodi_resume=None, auto=False):
+def play(handle, content_id, ask=False, start=None, kodi_resume=None, auto=False, file_id=None):
     """auto: started by Up Next, so no questions: the usual edition, the best
-    version, the profile's audio and subtitles, resuming if already begun."""
+    version, the profile's audio and subtitles, resuming if already begun.
+    file_id: play that file (picking up after a lost connection)."""
     client = ku.client()
     stop_orphan(client)
     try:
@@ -293,11 +294,22 @@ def play(handle, content_id, ask=False, start=None, kodi_resume=None, auto=False
 
     if auto:
         ask = False
-    edition = choose_edition(detail, eds, not auto and (ask or ku.setting_int("edition_mode", 0) == 0))
+    same = None
+    if file_id:
+        for e in eds:
+            for f in e["files"]:
+                if str(f.get("file_id")) == str(file_id):
+                    same = (e, f)
+    if same:
+        edition, version = same
+    else:
+        edition = version = None
+    edition = edition or choose_edition(detail, eds, not auto and (ask or ku.setting_int("edition_mode", 0) == 0))
     if edition is None:
         return _fail(handle)
     max_res = ku.max_resolution()
-    version = choose_file(detail, edition, not auto and (ask or ku.setting_int("version_mode", 0) == 0), max_res)
+    version = version or choose_file(detail, edition, not auto and (ask or ku.setting_int("version_mode", 0) == 0),
+                                     max_res)
     if version is None:
         return _fail(handle)
 

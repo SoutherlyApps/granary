@@ -273,8 +273,8 @@ class Trakt(object):
         return rows, _sort_of(self.last_headers, "rank", "asc")
 
     def collection(self):
-        movies = self.get("/sync/collection/movies", extended="full,images") or []
-        shows = self.get("/sync/collection/shows", extended="full,images") or []
+        movies = self.get_all("/sync/collection/movies", extended="full,images")
+        shows = self.get_all("/sync/collection/shows", extended="full,images")
         for r in movies:
             r.setdefault("type", "movie")
             r["listed_at"] = r.get("collected_at")
@@ -284,7 +284,7 @@ class Trakt(object):
         return movies + shows, ("added", "desc")
 
     def my_lists(self):
-        return self.get("/users/me/lists") or []
+        return self.get_all("/users/me/lists")
 
     def liked_lists(self):
         return [r.get("list") for r in self.get_all("/users/likes/lists") if r.get("list")]

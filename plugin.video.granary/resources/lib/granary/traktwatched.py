@@ -64,8 +64,9 @@ def load_history(tc, log=ku.log, fresh=False):
         if cached and not fresh and cached.get("stamp") == stamp:
             cached["checked"] = time.time()
         else:
-            data = _slim({"movies": tc.get("/sync/watched/movies"),
-                          "shows": tc.get("/sync/watched/shows", extended="full")})
+            # Trakt pages these (100 a page unless asked for more).
+            data = _slim({"movies": tc.get_all("/sync/watched/movies"),
+                          "shows": tc.get_all("/sync/watched/shows", extended="full")})
             cached = dict(data, stamp=stamp, checked=time.time())
             log("trakt watched: %d films, %d series" % (len(data["movies"]), len(data["shows"])))
         with open(path + ".tmp", "w") as fh:

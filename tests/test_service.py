@@ -1,0 +1,274 @@
+"""Playback that Kodi ends early (a lost connection), and the Silo library
+index's background upkeep. No Silo server needed.
+
+    python3 -m unittest tests/test_service.py -v
+"""
+
+import json
+import os
+import sys
+import tempfile
+import time
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+os.environ.setdefault("GRANARY_TEST_PROFILE", tempfile.mkdtemp(prefix="granary-"))
+sys.path.insert(0, os.path.join(HERE, "kodistub"))
+sys.path.insert(0, os.path.join(HERE, "..", "plugin.video.granary", "resources", "lib"))
+
+import xbmc  # noqa: E402
+import xbmcgui  # noqa: E402
+
+from granary import library, service  # noqa: E402
+from granary.api import SiloError  # noqa: E402
+
+
+class FakeSilo(object):
+    def __init__(self, down_for=0):
+        self.stops = []
+        self.down_until = time.time() + down_for
+        self.state = type("S", (), {"get": lambda self, k, d=None: {"server_url": "http://silo", "profile_id": "1"}
+                                    .get(k, d), "load": lambda self: self})()
+
+    def _up(self):
+        if time.time() < self.down_until:
+            raise SiloError(0, "network", "unreachable")
+
+    def playback_stop(self, sid, stop_id, seq, pos, paused):
+        self._up()
+        self.stops.append((sid, pos))
+
+    def _raw(self, method, path):
+        self._up()
+        return {"server_id": "x"}
+
+
+def session(position, total=9000.0, local=False):
+    s = service.Session({"session_id": "sess-1", "content_id": "movie-1", "duration": total, "file_id": 42,
+                         "local": local})
+    s.position = position
+    s.kodi_total = total
+    return s
+
+
+class LostConnection(unittest.TestCase):
+    def setUp(self):
+        self.player = service.GranaryPlayer()
+        del xbmc.BUILTINS[:]
+        del xbmcgui.SHOWN[:]
+        del xbmcgui.NOTIFICATIONS[:]
+        self.old = (service.RECOVER_EVERY, service.RECOVER_FOR)
+        service.RECOVER_EVERY, service.RECOVER_FOR = 0.5, 3
+
+    def tearDown(self):
+        service.RECOVER_EVERY, service.RECOVER_FOR = self.old
+
+    def wait_recovered(self):
+        for _ in range(100):
+            if not self.player.recovering:
+                return
+            time.sleep(0.05)
+        self.fail("still reconnecting")
+
+    def test_real_end_reports_finished(self):
+        self.player.client = FakeSilo()
+        self.player.session = session(8990.0)
+        self.player.onPlayBackEnded()
+        self.assertEqual(self.player.client.stops, [("sess-1", 9000.0)])
+        self.assertFalse(self.player.recovering)
+
+    def test_cut_short_reports_where_it_stopped_and_carries_on(self):
+        self.player.client = FakeSilo()
+        self.player.session = session(2400.0)
+        self.player.onPlayBackEnded()
+        self.assertIsNone(self.player.session)
+        self.wait_recovered()
+        self.assertEqual(self.player.client.stops, [("sess-1", 2400.0)])     # not "finished"
+        play = [b for b in xbmc.BUILTINS if b.startswith("PlayMedia(")]
+        self.assertEqual(len(play), 1)
+        self.assertIn("action=play", play[0])
+        self.assertIn("start=2390", play[0])
+        self.assertIn("auto=1", play[0])
+        self.assertIn("file=42", play[0])
+        self.assertTrue(any("Playback stopped at 40:00" in m for k, m in xbmcgui.SHOWN if k == "progress"))
+
+    def test_waits_for_silo_then_sends_the_stop_it_missed(self):
+        self.player.client = FakeSilo(down_for=1.2)
+        self.player.session = session(2400.0)
+        self.player.onPlayBackEnded()
+        self.wait_recovered()
+        self.assertEqual(self.player.client.stops, [("sess-1", 2400.0)])     # sent once Silo answered
+        self.assertIsNone(self.player.failed_stop)
+        self.assertEqual(len([b for b in xbmc.BUILTINS if b.startswith("PlayMedia(")]), 1)
+
+    def test_gives_up_when_silo_stays_away(self):
+        self.player.client = FakeSilo(down_for=60)
+        self.player.session = session(2400.0)
+        self.player.onPlayBackEnded()
+        self.wait_recovered()
+        self.assertEqual([b for b in xbmc.BUILTINS if b.startswith("PlayMedia(")], [])
+        self.assertTrue(any("still not reachable" in m for _, m in xbmcgui.NOTIFICATIONS))
+
+    def test_cancel(self):
+        self.player.client = FakeSilo(down_for=60)
+        old = xbmcgui.DialogProgress.iscanceled
+        xbmcgui.DialogProgress.iscanceled = lambda self: True
+        try:
+            self.player.session = session(2400.0)
+            self.player.onPlayBackEnded()
+            self.wait_recovered()
+        finally:
+            xbmcgui.DialogProgress.iscanceled = old
+        self.assertEqual([b for b in xbmc.BUILTINS if b.startswith("PlayMedia(")], [])
+        self.assertTrue(any("Play it again to carry on" in m for _, m in xbmcgui.NOTIFICATIONS))
+
+    def test_downloads_and_unknown_length_end_normally(self):
+        self.assertFalse(service.cut_short(session(100.0, local=True)))
+        s = session(100.0, total=0.0)
+        s.duration = 0.0
+        self.assertFalse(service.cut_short(s))
+        self.assertTrue(service.cut_short(session(100.0)))
+        self.assertFalse(service.cut_short(session(8950.0)))
+
+    def test_error_mid_film_also_recovers(self):
+        self.player.client = FakeSilo()
+        self.player.session = session(2400.0)
+        self.player.onPlayBackError()
+        self.wait_recovered()
+        self.assertEqual(len([b for b in xbmc.BUILTINS if b.startswith("PlayMedia(")]), 1)
+
+
+class FakeCatalog(object):
+    """Silo's catalog: `titles` cards, paged and sorted like the real one."""
+
+    def __init__(self, titles):
+        self.titles = titles
+        self.calls = 0
+        self.state = type("S", (), {"get": lambda self, k, d=None: {"server_url": "http://silo", "profile_id": "1"}
+                                    .get(k, d)})()
+
+    def catalog(self, type=None, limit=50, cursor=None, sort=None, **kw):
+        self.calls += 1
+        rows = sorted(self.titles, key=lambda c: c["title"]) if sort == "title" else \
+            sorted(self.titles, key=lambda c: c["added_at"], reverse=True)
+        start = int(cursor or 0)
+        page = rows[start:start + limit]
+        more = start + limit < len(rows)
+        return {"items": page, "total": len(rows), "page": {"has_more": more, "next_cursor": str(start + limit)
+                                                            if more else None}}
+
+
+def card(i, added="2026-01-01"):
+    return {"type": "movie" if i % 2 else "series", "title": "Title %05d" % i, "year": 2000 + i % 20,
+            "tmdb_id": str(i), "content_id": "c%d" % i, "added_at": "%sT00:00:%02d.000Z" % (added, i % 60),
+            "poster_url": "/p/%d.jpg" % i}
+
+
+class LibraryIndex(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.mkdtemp()
+        self.old = (library.PAGE, library.SMALL, library.SAVE_EVERY)
+        library.PAGE, library.SMALL, library.SAVE_EVERY = 10, 30, 2
+
+    def tearDown(self):
+        library.PAGE, library.SMALL, library.SAVE_EVERY = self.old
+
+    def test_small_library_is_read_on_the_spot(self):
+        silo = FakeCatalog([card(i) for i in range(25)])
+        idx = library.ensure(silo, self.folder)
+        self.assertEqual(len(idx.cards), 25)
+        self.assertEqual(idx.match("movie", {"tmdb": 3}, "", 0)["content_id"], "c3")
+        self.assertNotIn("poster_url", idx.cards[0])           # only what matching needs is kept
+        calls = silo.calls
+        self.assertEqual(len(library.ensure(silo, self.folder).cards), 25)
+        self.assertEqual(silo.calls, calls)                    # from the device
+
+    def test_big_library_waits_for_the_background_build(self):
+        silo = FakeCatalog([card(i) for i in range(45)])
+        self.assertIsNone(library.ensure(silo, self.folder))
+        self.assertEqual(silo.calls, 1)                        # only the count
+        self.assertTrue(library.refresh(silo, self.folder).startswith("built (45 titles"))
+        self.assertEqual(len(library.ensure(silo, self.folder).cards), 45)
+
+    def test_build_pauses_for_playback_and_carries_on(self):
+        silo = FakeCatalog([card(i) for i in range(45)])
+        pages = {"n": 0}
+
+        def stop():
+            pages["n"] += 1
+            return pages["n"] > 3                              # playback starts after 3 pages
+        self.assertEqual(library.refresh(silo, self.folder, stop=stop), "paused")
+        with open(os.path.join(self.folder, "library_build.json")) as fh:
+            saved = json.load(fh)
+        self.assertEqual(len(saved["cards"]), 30)              # what was read before the pause
+        calls = silo.calls
+        self.assertTrue(library.refresh(silo, self.folder).startswith("built (45 titles"))
+        self.assertEqual(silo.calls - calls, 2)                # carried on from page 4
+        self.assertFalse(os.path.exists(os.path.join(self.folder, "library_build.json")))
+        self.assertEqual(len({c["content_id"] for c in library.ensure(silo, self.folder).cards}), 45)
+
+    def test_new_titles_are_added_hourly_and_rebuild_weekly(self):
+        titles = [card(i) for i in range(45)]
+        silo = FakeCatalog(titles)
+        library.refresh(silo, self.folder)
+        self.assertEqual(library.refresh(silo, self.folder), "up to date")
+        titles += [card(100, "2026-02-01"), card(101, "2026-02-02")]
+        path = os.path.join(self.folder, "library_index.json")
+        with open(path) as fh:
+            data = json.load(fh)
+        data["updated_at"] -= library.UPDATE_EVERY + 1
+        with open(path, "w") as fh:
+            json.dump(data, fh)
+        calls = silo.calls
+        self.assertEqual(library.refresh(silo, self.folder), "2 new")
+        self.assertEqual(silo.calls - calls, 1)                # newest first: one page
+        self.assertEqual(library.ensure(silo, self.folder).match("movie", {"tmdb": 101}, "", 0)["content_id"],
+                         "c101")
+        with open(path) as fh:
+            data = json.load(fh)
+        data["built_at"] -= library.REBUILD_EVERY + 1
+        with open(path, "w") as fh:
+            json.dump(data, fh)
+        self.assertTrue(library.refresh(silo, self.folder).startswith("built (47 titles"))
+
+    def test_another_profile_or_server_needs_its_own(self):
+        silo = FakeCatalog([card(i) for i in range(5)])
+        library.ensure(silo, self.folder)
+        other = FakeCatalog([card(i) for i in range(3)])
+        other.state = type("S", (), {"get": lambda self, k, d=None: {"server_url": "http://silo",
+                                                                     "profile_id": "2"}.get(k, d)})()
+        self.assertIsNone(library.load_cached(other, self.folder))
+        self.assertEqual(len(library.ensure(other, self.folder).cards), 3)
+
+    def test_reload_keeps_a_big_index(self):
+        silo = FakeCatalog([card(i) for i in range(45)])
+        library.refresh(silo, self.folder)
+        library.forget(self.folder, index=True)
+        self.assertIsNotNone(library.load_cached(silo, self.folder))
+        self.assertEqual(library.refresh(silo, self.folder), "0 new")     # marked for an update
+        small = tempfile.mkdtemp()
+        silo = FakeCatalog([card(i) for i in range(5)])
+        library.ensure(silo, small)
+        library.forget(small, index=True)
+        self.assertIsNone(library.load_cached(silo, small))
+
+    def test_search_answers_found_for_a_day_missed_for_an_hour(self):
+        c = library.SearchCache(self.folder, "k")
+        c.put("a", {"content_id": "c1"})
+        c.put("b", None)
+        c.save()
+        c = library.SearchCache(self.folder, "k")
+        self.assertEqual(c.get("a")["content_id"], "c1")
+        self.assertIn("b", c)
+        self.assertIsNone(c.get("b"))
+        c.entries["a"][1] -= library.MISS_TTL + 1
+        c.entries["b"][1] -= library.MISS_TTL + 1
+        c.save()
+        c = library.SearchCache(self.folder, "k")
+        self.assertIn("a", c)
+        self.assertNotIn("b", c)
+        self.assertNotIn("a", library.SearchCache(self.folder, "other server"))
+
+
+if __name__ == "__main__":
+    unittest.main()

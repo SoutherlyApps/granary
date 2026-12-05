@@ -29,7 +29,7 @@ KEEP = ("type", "title", "original_title", "year", "release_date", "first_air_da
         "tvdb_id",
         "content_id", "poster_url", "backdrop_url", "overview", "genres", "runtime")
 PAGE = 200
-MAX_PAGES = 200            # 40,000 titles
+MAX_PAGES = 2500           # 500,000 titles
 
 
 def norm_title(title, strip_article=True):
@@ -144,23 +144,28 @@ class Index(object):
         return {"built_at": self.built_at, "key": self.key, "cards": self.cards}
 
 
-def fetch_cards(client, image_size="medium", log=None):
-    cards, cursor = [], None
-    for _ in range(MAX_PAGES):
-        data = client.catalog(type="video", limit=PAGE, cursor=cursor, skip_total="true",
-                              image_size=image_size) or {}
-        cards.extend({k: c[k] for k in KEEP if c.get(k) not in (None, "", [])}
-                     for c in (data.get("items") or []) if c.get("type") in ("movie", "series"))
-        page = data.get("page") or {}
-        cursor = page.get("next_cursor")
-        if not (page.get("has_more") and cursor):
-            break
-    if log:
-        stats = Index(cards).stats()
-        log("library index: %d films and series; %s" % (len(cards), "; ".join(
-            "%s %d (tmdb %d, tvdb %d, imdb %d, year %d)" % (k, d["count"], d["tmdb"], d["tvdb"], d["imdb"], d["year"])
-            for k, d in sorted(stats.items()))))
-    return cards
+# The index on the device: compact rows of these fields, per server and
+# profile. Small libraries are read on the spot; big ones (tens of thousands
+# of titles take minutes) by the background service, which then only adds
+# new titles each hour and rebuilds weekly to drop removed ones.
+FIELDS = ("type", "title", "original_title", "year", "release_date", "first_air_date", "added_at", "tmdb_id",
+          "tvdb_id", "imdb_id", "content_id")
+SMALL = 5000                 # titles: read on the spot when there's no index yet
+UPDATE_EVERY = 3600          # add newly added titles at most this often
+REBUILD_EVERY = 7 * 86400    # read everything again (drops removed titles)
+SAVE_EVERY = 25              # pages: a long build is saved as it goes, so it can carry on later
+
+
+def _path(folder, name="library_index.json"):
+    return os.path.join(folder, name)
+
+
+def _row(card):
+    return [card.get(f) for f in FIELDS]
+
+
+def _card(row):
+    return {f: v for f, v in zip(FIELDS, row) if v not in (None, "", [])}
 
 
 def cache_key(client):
@@ -168,38 +173,192 @@ def cache_key(client):
     return "%s|%s" % (st.get("server_url") or "", st.get("profile_id") or "")
 
 
-def load(client, folder, image_size="medium", fresh=False, log=None):
-    """The index for the current server and profile, from the device when
-    it's under an hour old."""
-    path = os.path.join(folder, "library_index.json")
-    key = cache_key(client) + "|" + image_size
-    if not fresh:
-        try:
-            with open(path, "r") as fh:
-                data = json.load(fh)
-            if data.get("key") == key and time.time() - float(data.get("built_at") or 0) < TTL:
-                return Index(data.get("cards") or [], data.get("built_at"), key)
-        except (IOError, OSError, ValueError):
-            pass
-    idx = Index(fetch_cards(client, image_size, log), key=key)
+def _read(folder):
+    try:
+        with open(_path(folder), "r") as fh:
+            data = json.load(fh)
+        return data if data.get("v") == 2 else None
+    except (IOError, OSError, ValueError):
+        return None
+
+
+def _write(folder, data, name="library_index.json"):
     try:
         if not os.path.isdir(folder):
             os.makedirs(folder)
-        tmp = path + ".tmp"
+        tmp = _path(folder, name) + ".tmp"
         with open(tmp, "w") as fh:
-            json.dump(idx.to_json(), fh)
-        os.replace(tmp, path)
+            json.dump(data, fh, separators=(",", ":"))
+        os.replace(tmp, _path(folder, name))
     except (IOError, OSError):
         pass
-    return idx
 
 
-def forget(folder):
-    for name in ("library_index.json", "library_search.json"):
+def load_cached(client, folder):
+    """The saved index for this server and profile, whatever its age, or None."""
+    data = _read(folder)
+    if not data or data.get("key") != cache_key(client):
+        return None
+    return Index([_card(r) for r in data.get("rows") or []], data.get("built_at"), data["key"])
+
+
+def library_size(client):
+    """How many films and series the profile can see (Silo's count)."""
+    data = client.catalog(type="video", limit=1) or {}
+    return int(data.get("total") or 0)
+
+
+def _page(client, cursor, sort):
+    data = client.catalog(type="video", limit=PAGE, cursor=cursor, skip_total="true", sort=sort,
+                          image_size="small") or {}
+    cards = [{k: c.get(k) for k in FIELDS} for c in (data.get("items") or []) if c.get("type") in ("movie", "series")]
+    page = data.get("page") or {}
+    nxt = page.get("next_cursor") if page.get("has_more") else None
+    return cards, nxt
+
+
+def fetch_cards(client, log=None, stop=None, resume=None, save=None):
+    """Every film and series, in title order. `stop()` True pauses the read
+    (returns None); `resume` is what `save(progress)` stored last time."""
+    cards = list((resume or {}).get("cards") or [])
+    cursor = (resume or {}).get("cursor")
+    if resume and not cursor:
+        return cards
+    for n in range(MAX_PAGES):
+        if stop and stop():
+            if save:
+                save({"cards": cards, "cursor": cursor})
+            return None
+        got, cursor = _page(client, cursor, "title")
+        cards.extend(got)
+        if not cursor:
+            break
+        if save and n % SAVE_EVERY == SAVE_EVERY - 1:
+            save({"cards": cards, "cursor": cursor})
+    if log:
+        log_stats(cards, log)
+    return cards
+
+
+def log_stats(cards, log, what="library index"):
+    stats = Index(cards).stats()
+    log("%s: %d films and series; %s" % (what, len(cards), "; ".join(
+        "%s %d (tmdb %d, tvdb %d, imdb %d, year %d)" % (k, d["count"], d["tmdb"], d["tvdb"], d["imdb"], d["year"])
+        for k, d in sorted(stats.items()))))
+
+
+def _store(client, folder, cards, built_at=None):
+    newest = max((c.get("added_at") or "" for c in cards), default="")
+    _write(folder, {"v": 2, "key": cache_key(client), "built_at": built_at or time.time(), "updated_at": time.time(),
+                    "newest": newest, "rows": [_row(c) for c in cards]})
+
+
+def ensure(client, folder, log=None):
+    """The index for a Trakt list: the saved one, or for a small library one
+    read now. None for a big library not indexed yet (lists then use Silo's
+    search; the background service builds the index)."""
+    idx = load_cached(client, folder)
+    if idx is not None:
+        return idx
+    try:
+        size = library_size(client)
+    except Exception:  # noqa: BLE001
+        return None
+    if size > SMALL:
+        if log:
+            log("library index: %d titles, built in the background; Silo search meanwhile" % size)
+        return None
+    cards = fetch_cards(client, log)
+    _store(client, folder, cards)
+    return Index([_card(_row(c)) for c in cards], key=cache_key(client))
+
+
+def refresh(client, folder, log=None, stop=None):
+    """Background upkeep: build, carry on a paused build, add new titles,
+    or rebuild weekly. Returns what it did, for the log."""
+    key = cache_key(client)
+    data = _read(folder)
+    now = time.time()
+    if data and data.get("key") == key and now - float(data.get("built_at") or 0) < REBUILD_EVERY:
+        if now - float(data.get("updated_at") or 0) < UPDATE_EVERY:
+            return "up to date"
+        return _add_new(client, folder, data, log, stop)
+    progress_name = "library_build.json"
+    try:
+        with open(_path(folder, progress_name), "r") as fh:
+            resume = json.load(fh)
+        if resume.get("key") != key or now - float(resume.get("started") or 0) > 86400:
+            resume = None
+    except (IOError, OSError, ValueError):
+        resume = None
+    started = (resume or {}).get("started") or now
+
+    def save(progress):
+        _write(folder, dict(progress, key=key, started=started), progress_name)
+
+    try:
+        cards = fetch_cards(client, log, stop, resume, save)
+    except Exception as exc:  # noqa: BLE001 - e.g. a cursor that expired: start again next time
         try:
-            os.remove(os.path.join(folder, name))
+            os.remove(_path(folder, progress_name))
         except OSError:
             pass
+        raise exc
+    if cards is None:
+        return "paused"
+    _store(client, folder, cards, built_at=now)
+    try:
+        os.remove(_path(folder, progress_name))
+    except OSError:
+        pass
+    return "built (%d titles, %.0f s)" % (len(cards), time.time() - started)
+
+
+def _add_new(client, folder, data, log, stop):
+    """Titles added since the newest one in the index (newest first)."""
+    newest = data.get("newest") or ""
+    rows = data.get("rows") or []
+    known = {r[FIELDS.index("content_id")]: i for i, r in enumerate(rows)}
+    added, cursor = [], None
+    for _ in range(MAX_PAGES):
+        if stop and stop():
+            return "paused"
+        got, cursor = _page(client, cursor, "-added_at")
+        fresh = [c for c in got if (c.get("added_at") or "") > newest]
+        added.extend(fresh)
+        if len(fresh) < len(got) or not cursor:
+            break
+    for c in added:
+        if c.get("content_id") in known:
+            rows[known[c["content_id"]]] = _row(c)
+        else:
+            rows.append(_row(c))
+    data.update(rows=rows, updated_at=time.time(),
+                newest=max([newest] + [c.get("added_at") or "" for c in added]))
+    _write(folder, data)
+    if added and log:
+        log("library index: %d new title(s) added" % len(added))
+    return "%d new" % len(added)
+
+
+def forget(folder, index=False):
+    """Forget Silo search answers; with index=True the index too. A big
+    library's index is only marked for an update of new titles."""
+    try:
+        os.remove(_path(folder, "library_search.json"))
+    except OSError:
+        pass
+    if not index:
+        return
+    data = _read(folder)
+    if data and len(data.get("rows") or []) > SMALL:
+        data["updated_at"] = 0
+        _write(folder, data)
+        return
+    try:
+        os.remove(_path(folder))
+    except OSError:
+        pass
 
 
 # ------------------------------------------------------------------ Silo search
@@ -231,32 +390,40 @@ def search_match(client, kind, ids, title, year, original_title=None, image_size
     return None, None, seen
 
 
+HIT_TTL = 86400     # a title Silo's search found: kept a day
+MISS_TTL = TTL      # one it didn't: searched again after an hour
+
+
 class SearchCache(object):
-    """What Silo's search answered, per Trakt title, kept as long as the
-    index (an hour), per server and profile. Misses are kept too."""
+    """What Silo's search answered, per Trakt title and per server and
+    profile: titles found for a day, titles not found for an hour."""
 
     def __init__(self, folder, key):
         self.path = os.path.join(folder, "library_search.json")
         self.key = key
-        self.hits = {}
+        self.entries = {}
         try:
             with open(self.path, "r") as fh:
                 data = json.load(fh)
-            if data.get("key") == key and time.time() - float(data.get("at") or 0) < TTL:
-                self.hits = data.get("hits") or {}
-                self.at = data.get("at")
-        except (IOError, OSError, ValueError):
+            if data.get("key") == key and data.get("v") == 2:
+                now = time.time()
+                self.entries = {k: v for k, v in (data.get("entries") or {}).items()
+                                if now - v[1] < (HIT_TTL if v[0] else MISS_TTL)}
+        except (IOError, OSError, ValueError, TypeError, IndexError):
             pass
-        self.at = getattr(self, "at", None) or time.time()
 
     @staticmethod
     def qkey(kind, ids, title, year):
         return "%s|%s|%s|%s" % (kind, (ids or {}).get("trakt") or "", norm_title(title, False), year or "")
 
+    def __contains__(self, qkey):
+        return qkey in self.entries
+
+    def get(self, qkey):
+        return self.entries[qkey][0] or None
+
+    def put(self, qkey, card):
+        self.entries[qkey] = [card or "", time.time()]
+
     def save(self):
-        try:
-            with open(self.path + ".tmp", "w") as fh:
-                json.dump({"key": self.key, "at": self.at, "hits": self.hits}, fh)
-            os.replace(self.path + ".tmp", self.path)
-        except (IOError, OSError):
-            pass
+        _write(os.path.dirname(self.path), {"v": 2, "key": self.key, "entries": self.entries}, "library_search.json")
