@@ -349,15 +349,83 @@ def on_silo_entry(card, detail, silo):
     return built
 
 
+SEARCH_WORKERS = 6
+MISSES_LOGGED = 10
+
+
+def match_rows(silo, rows, list_name=""):
+    """The Silo card for each row (or None): from the library index, then
+    Silo's search for what the index can't place. Titles not out yet aren't
+    searched. Search answers are kept for an hour."""
+    started = time.time()
+    folder = ku.profile_dir()
+    idx = library.load(silo, folder, ku.image_size(), log=ku.log)
+    cache = library.SearchCache(folder, idx.key)
+    today = datetime.date.today().isoformat()
+    matched, todo = [], []
+    for i, r in enumerate(rows):
+        kind, media = trakt.media_of(r)
+        card = idx.match(kind, media.get("ids"), media.get("title"), media.get("year"), media.get("original_title"))
+        matched.append(card)
+        if card or not media.get("title"):
+            continue
+        out = trakt.release_date(kind, media)
+        if out and out > today:
+            continue
+        qkey = cache.qkey(kind, media.get("ids"), media.get("title"), media.get("year"))
+        if qkey in cache.hits:
+            matched[i] = cache.hits[qkey] or None
+        else:
+            todo.append((i, kind, media, qkey))
+    by_index = sum(1 for m in matched if m)
+    found = 0
+    if todo:
+        try:
+            if silo._expiring():
+                silo.refresh()          # once, before the parallel searches
+        except Exception:  # noqa: BLE001
+            pass
+        from concurrent.futures import ThreadPoolExecutor
+        size = ku.image_size()
+
+        def one(job):
+            i, kind, media, qkey = job
+            try:
+                return job, library.search_match(silo, kind, media.get("ids"), media.get("title"), media.get("year"),
+                                                 media.get("original_title"), size)
+            except Exception as exc:  # noqa: BLE001 - a failed search is a miss, not a broken list
+                return job, (None, "search failed: %s" % exc, None)
+
+        misses = 0
+        with ThreadPoolExecutor(max_workers=SEARCH_WORKERS) as pool:
+            for (i, kind, media, qkey), (card, how, seen) in pool.map(one, todo):
+                ids = {k: v for k, v in (media.get("ids") or {}).items() if k in ("tmdb", "tvdb", "imdb")}
+                if card:
+                    found += 1
+                    matched[i] = card
+                    ku.log("trakt match by %s: %s '%s' (%s) %s -> Silo '%s' (%s) tmdb %s tvdb %s imdb %s" % (
+                        how, kind, media.get("title"), media.get("year"), ids, card.get("title"), library._year(card),
+                        card.get("tmdb_id"), card.get("tvdb_id"), card.get("imdb_id")))
+                elif misses < MISSES_LOGGED:
+                    misses += 1
+                    ku.log("trakt not on Silo: %s '%s' (%s) %s; Silo search found %s" % (
+                        kind, media.get("title"), media.get("year"), ids, "; ".join(
+                            "'%s' (%s) tmdb %s tvdb %s" % (c.get("title"), library._year(c), c.get("tmdb_id"),
+                                                          c.get("tvdb_id")) for c in (seen or [])) or how or "nothing"))
+                if not (how or "").startswith("search failed"):
+                    cache.hits[qkey] = card or ""
+        cache.save()
+    ku.log("trakt list %s: %d titles, %d by the library index, %d by Silo search, %d searched, %d not on Silo, %.1f s"
+           % (list_name or "?", len(rows), by_index, found, len(todo), sum(1 for m in matched if not m),
+              time.time() - started))
+    return matched
+
+
 def show_rows(ctx, rows, sort, title, **page_params):
     """One page of a Trakt list."""
     from granary import agenda, router
     rows = trakt.sort_rows(trakt.collapse(rows), *sort)
-    idx = library.load(ctx.client, ku.profile_dir(), ku.image_size(), log=ku.log)
-    matched = []
-    for r in rows:
-        kind, media = trakt.media_of(r)
-        matched.append(idx.match(kind, media.get("ids"), media.get("title"), media.get("year")))
+    matched = match_rows(ctx.client, rows, title)
     have = sum(1 for m in matched if m)
     start = int(ctx.p("start") or 0)
     size = ku.page_size()

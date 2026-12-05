@@ -78,7 +78,8 @@ def _read_tail(path, max_bytes):
 
 
 NOTE_MARKERS = ("stream source:", "API reply:", "buffering", "playback summary:", "playing ",
-                "speed test:", "switched to server")
+                "speed test:", "switched to server", "trakt list ", "trakt match by", "trakt not on Silo",
+                "library index:")
 MAX_NOTES = 80
 
 

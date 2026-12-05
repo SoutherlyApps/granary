@@ -1290,6 +1290,40 @@ class GranaryEndToEnd(unittest.TestCase):
             self.assertEqual(xbmc.BUILTINS[-1], "Action(Info)")
             xbmcgui.Window(10000).clearProperty("granary.requests_status")
 
+            # A library index that can't place titles (cards without ids or
+            # years, or missing outright): Silo's search finds them.
+            from granary import library
+            real_fetch = library.fetch_cards
+
+            def poor_fetch(client, image_size="medium", log=None):
+                cards = [dict((k, v) for k, v in c.items() if k not in ("tmdb_id", "tvdb_id", "imdb_id", "year",
+                                                                        "release_date"))
+                         for c in real_fetch(client, image_size, log)]
+                return [c for c in cards if c["title"] not in ("Sample Show", "Pcm Film")]
+            library.fetch_cards = poor_fetch
+            try:
+                run("trakt_reload")
+                del xbmc.LOGS[:]
+                run("trakt_list", kind="watchlist")
+                self.assertEqual(xbmcplugin.DIR["category"], "Trakt Watchlist - 4 of 6 on Silo")
+                self.assertEqual(params_of(xbmcplugin.DIR["items"][5][0]), {"action": "seasons", "id": "series-tvdb-900003"})
+                log = "\n".join(m for _, m in xbmc.LOGS)
+                self.assertIn("trakt match by Silo search", log)
+                self.assertIn("-> Silo 'Sample Show'", log)
+                self.assertIn("trakt not on Silo: movie 'Missing Classic' (1999)", log)
+                self.assertRegex(log, r"trakt list Trakt Watchlist: 6 titles, 2 by the library index, 2 by Silo search")
+                searches = len([m for _, m in xbmc.LOGS if "trakt match by" in m])
+                # Searched once an hour, misses too.
+                del xbmc.LOGS[:]
+                run("trakt_list", kind="watchlist", fresh="1")
+                self.assertEqual(xbmcplugin.DIR["category"], "Trakt Watchlist - 4 of 6 on Silo")
+                self.assertRegex("\n".join(m for _, m in xbmc.LOGS), r"0 by Silo search, 0 searched")
+                self.assertEqual(searches, 2)
+            finally:
+                library.fetch_cards = real_fetch
+                run("trakt_reload")
+                run("trakt_list", kind="watchlist")
+
             # Read once, then from the device for 10 minutes.
             calls = len(fake_trakt.STATE.calls)
             run("trakt_list", kind="watchlist")

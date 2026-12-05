@@ -74,7 +74,7 @@ Each title is looked up in your Silo library:
 - **White**: it's on Silo. Films play and shows open their seasons, like anywhere else in Granary.
 - **Grey**: it isn't on Silo. Titles not out yet show their date (*out 14 Mar 2027*). Choosing one shows its details, and offers **Request on Silo** when your server takes requests (also in the long-press menu).
 
-Matching uses TMDB for films and TVDB for shows, then the other ids (TMDB, IMDb), then the title and year (a year either side when only one title fits). The list title shows how many are on Silo (*Trakt Watchlist - 42 of 120 on Silo*). Trakt lists are kept for 10 minutes and the Silo library index for an hour; *Reload from Trakt* in the long-press menu reads both again.
+Matching uses TMDB for films and TVDB for shows, then the other ids (TMDB, IMDb), then the exact title and year (*The Beast* isn't *Beast*), then the title without a leading The/A/An (a year either side, or no year on Silo's side, when only one title fits). Titles still not found are looked up with Silo's own search, by name, then name and year. The log notes how each search match was made, and the first few titles not found with what Silo's search returned, so Report a problem shows why a title stayed grey. The list title shows how many are on Silo (*Trakt Watchlist - 42 of 120 on Silo*). Trakt lists are kept for 10 minutes and the Silo library index for an hour; *Reload from Trakt* in the long-press menu reads both again.
 
 Granary only reads from Trakt for now: it doesn't send what you watch back to Trakt (scrobbling).
 

@@ -64,6 +64,45 @@ class Matching(unittest.TestCase):
         self.assertEqual(self.cid("show", {"tmdb": 900001}, "x", 0), "s9")
         self.assertIsNone(self.cid("show", {}, "Sample Film", 2020))
 
+    def test_the_beast_is_not_beast(self):
+        idx = library.Index([{"type": "movie", "title": "Beast", "year": 2026, "content_id": "b1"},
+                             {"type": "movie", "title": "The Beast", "year": 2026, "content_id": "b2"}])
+        self.assertEqual(idx.match("movie", {}, "The Beast", 2026)["content_id"], "b2")
+        self.assertEqual(idx.match("movie", {}, "Beast", 2026)["content_id"], "b1")
+        idx = library.Index([{"type": "movie", "title": "The Beast", "year": 2026, "content_id": "b2"},
+                             {"type": "movie", "title": "Beast", "year": 2026, "content_id": "b1"}])
+        self.assertEqual(idx.match("movie", {}, "Beast", 2026)["content_id"], "b1")
+
+    def test_cards_without_ids_or_years(self):
+        idx = library.Index([{"type": "series", "title": "Slow Horses", "content_id": "s1"},
+                             {"type": "movie", "title": "A House of Dynamite", "year": 2025, "content_id": "m1"},
+                             {"type": "series", "title": "Shogun", "original_title": "Shōgun", "year": 2024,
+                              "content_id": "s2"}])
+        self.assertEqual(idx.match("show", {"tvdb": 1, "tmdb": 2}, "Slow Horses", 2022)["content_id"], "s1")
+        self.assertEqual(idx.match_how("movie", {"tmdb": 1}, "A House of Dynamite", 2025)[1], "title+year")
+        self.assertEqual(idx.match("show", {}, "Shōgun", 2024)["content_id"], "s2")
+        stats = idx.stats()
+        self.assertEqual(stats["show"], {"count": 2, "tmdb": 0, "tvdb": 0, "imdb": 0, "year": 1})
+
+    def test_search_match(self):
+        class Silo(object):
+            def __init__(self, answers):
+                self.answers, self.asked = answers, []
+
+            def catalog(self, **p):
+                self.asked.append(p["q"])
+                return {"items": self.answers.get(p["q"], [])}
+        silo = Silo({"Dune Part Two 2024": [{"type": "movie", "title": "Dune: Part Two", "year": 2024,
+                                             "content_id": "d2"}]})
+        card, how, seen = library.search_match(silo, "movie", {}, "Dune Part Two", 2024)
+        self.assertEqual((card["content_id"], how), ("d2", "Silo search (title+year)"))
+        self.assertEqual(silo.asked, ["Dune Part Two", "Dune Part Two 2024"])
+        silo = Silo({"Heat": [{"type": "movie", "title": "Heat", "year": 1972, "content_id": "h1"},
+                              {"type": "series", "title": "Heat", "year": 1995, "content_id": "h2"}]})
+        card, how, seen = library.search_match(silo, "movie", {}, "Heat", 1995)
+        self.assertIsNone(card)
+        self.assertEqual([c["content_id"] for c in seen], ["h1"])
+
     def test_no_match(self):
         self.assertIsNone(self.cid("movie", {"tmdb": 555}, "Future Film", 2099))
         self.assertIsNone(self.cid("movie", {}, "", 0))
