@@ -6,6 +6,7 @@
 import os
 import sys
 import tempfile
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -199,10 +200,24 @@ class Client(unittest.TestCase):
         finally:
             os.environ["GRANARY_TRAKT_CLIENT_SECRET"] = saved
 
+    def test_a_sign_in_from_another_trakt_app_is_cleared(self):
+        from granary import kodiutils as ku
+        path = os.path.join(ku.profile_dir(), "trakt.json")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        del xbmcgui.NOTIFICATIONS[:]
+        trakt.Tokens(path).save(access_token="old", refresh_token="old-r", expires_at=time.time() + 999)
+        self.assertFalse(traktui.tokens().signed_in)                         # no app id: the Development app's
+        self.assertTrue(any("sign in to Trakt again" in m for _, m in xbmcgui.NOTIFICATIONS))
+        trakt.Tokens(path).save(access_token="new", refresh_token="r", expires_at=time.time() + 999,
+                                client_id=fake_trakt.CLIENT_ID)
+        self.assertTrue(traktui.tokens().signed_in)
+        trakt.Tokens(path).clear()
+
     def test_device_sign_in_saves_tokens_and_user(self):
         self.sign_in()
         tk = trakt.Tokens(self.path)
         self.assertEqual(tk.get("access_token"), "acc-1")
+        self.assertEqual(tk.get("client_id"), fake_trakt.CLIENT_ID)
         self.assertEqual(tk.get("username"), "tester")
         self.assertTrue(tk.get("vip"))
         self.assertEqual(oct(os.stat(self.path).st_mode & 0o777), "0o600")

@@ -29,7 +29,20 @@ def in_use():
 
 
 def tokens():
-    return trakt.Tokens(os.path.join(ku.profile_dir(), "trakt.json"))
+    tk = trakt.Tokens(os.path.join(ku.profile_dir(), "trakt.json"))
+    if tk.signed_in:
+        try:
+            cid, _ = trakt.app_credentials()
+        except trakt.NotConfigured:
+            return tk
+        if tk.get("client_id") != cid:
+            # A sign-in from another Trakt app (Granary's Development app before
+            # the Production one): Trakt won't accept it with this app's id.
+            tk.clear()
+            ku.set_setting("trakt_user", "")
+            ku.log("trakt: sign-in was for another Trakt app; signed out")
+            ku.notify("Granary's Trakt app changed: sign in to Trakt again (Settings > Trakt)", ms=8000)
+    return tk
 
 
 def client():

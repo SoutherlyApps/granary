@@ -273,6 +273,8 @@ See [tests/README.md](tests/README.md) for running the tests and [CONTEXT.md](CO
 
 Privacy: [andrewf13.github.io/granary/privacy.html](https://andrewf13.github.io/granary/privacy.html).
 
+Licence: [MIT](LICENSE). The QR code encoder (`qrcodegen.py`) is Project Nayuki's, also MIT, with its own notice.
+
 Unofficial. Not affiliated with Silo Media L.L.C. "Silo" is their trademark. Written from scratch against Silo's published API docs. No Silo client code is copied.
 
 ## Releasing a new version

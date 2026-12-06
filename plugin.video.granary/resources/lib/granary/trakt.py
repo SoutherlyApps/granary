@@ -211,8 +211,9 @@ class Trakt(object):
 
     def _store(self, tok):
         created = float(tok.get("created_at") or time.time())
+        cid, _ = app_credentials()
         self.tokens.save(access_token=tok.get("access_token"), refresh_token=tok.get("refresh_token"),
-                         expires_at=created + float(tok.get("expires_in") or 86400))
+                         expires_at=created + float(tok.get("expires_in") or 86400), client_id=cid)
 
     def device_start(self):
         cid, _ = app_credentials()
