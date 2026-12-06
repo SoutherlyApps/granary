@@ -6,7 +6,7 @@ It talks to Silo's own `/api/v2` API, the same one the official Android, Apple a
 
 - Add-on id: `plugin.video.granary`. Name in Kodi: **Granary for Silo**. Searching the add-on browser for "Silo" finds it.
 - Works on Kodi 20 and later (Kodi 22 recommended). In daily use on an NVIDIA Shield (2019).
-- Status: v1.2.0, testing with friends. Found a problem? Use **Report a problem** inside Granary (see below).
+- Status: in use with friends and family. New users: the [getting started guide](https://andrewf13.github.io/granary/getting-started.html) covers install, sign-in and the basics. Found a problem? Use **Report a problem** inside Granary (see below).
 
 ![Main menu](docs/kodi-main-menu.png)
 

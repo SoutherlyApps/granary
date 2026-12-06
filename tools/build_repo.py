@@ -94,6 +94,7 @@ def main():
 </head><body>
 <h1>Granary for Silo</h1>
 <p>Kodi add-on for Silo media servers. Current version: <b>%(plugin)s</b>.</p>
+<p><b>New here? <a href="getting-started.html">Getting started</a></b>: install, sign in, and finding your way.</p>
 <ol>
 <li>Kodi: <b>Settings &rarr; System &rarr; Add-ons</b>: turn on <b>Unknown sources</b>.</li>
 <li><b>Settings &rarr; File manager &rarr; Add source</b>, enter <code>%(base)s/</code>, name it <code>granary</code>.</li>
