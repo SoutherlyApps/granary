@@ -109,13 +109,17 @@ P="$MEDIA/movies/Pcm Film (2015)"; mkdir -p "$P"
 nfo_movie "$P" "Pcm Film" 2015 900005
 cat > "$TV/tvshow.nfo" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
-<tvshow><title>Sample Show</title><year>2021</year><plot>A sample series.</plot><genre>Comedy</genre><uniqueid type="tmdb" default="true">900003</uniqueid><uniqueid type="tvdb">900003</uniqueid></tvshow>
+<tvshow><title>Sample Show</title><year>2021</year><plot>A sample series.</plot><genre>Comedy</genre><uniqueid type="tmdb" default="true">900003</uniqueid><uniqueid type="tvdb">900003</uniqueid><ratings><rating name="imdb" max="10" default="true"><value>8.4</value><votes>9000</votes></rating></ratings></tvshow>
 EOF
-for se in "1 1" "1 2" "2 1"; do
+# Episode ratings: IMDb and TMDB for season 1, TMDB only for season 2.
+for se in "1 1 8.1 7.95" "1 2 7.6 7.25" "2 1 - 6.9"; do
   set -- $se
   f="$TV/Season 0$1/Sample Show (2021) - S0$1E0$2"
   gen "$f.mkv" 1280x720 20 $((500 + 20 * $2 + 20 * $1))
-  printf '<?xml version="1.0" encoding="UTF-8"?>\n<episodedetails><title>Episode %s of Season %s</title><season>%s</season><episode>%s</episode><aired>2021-0%s-1%s</aired></episodedetails>\n' "$2" "$1" "$1" "$2" "$1" "$2" > "$f.nfo"
+  r="<ratings>"
+  [ "$3" != "-" ] && r="$r<rating name=\"imdb\" max=\"10\" default=\"true\"><value>$3</value><votes>500</votes></rating>"
+  r="$r<rating name=\"themoviedb\" max=\"10\"><value>$4</value><votes>40</votes></rating></ratings>"
+  printf '<?xml version="1.0" encoding="UTF-8"?>\n<episodedetails><title>Episode %s of Season %s</title><season>%s</season><episode>%s</episode><aired>2021-0%s-1%s</aired>%s</episodedetails>\n' "$2" "$1" "$1" "$2" "$1" "$2" "$r" > "$f.nfo"
 done
 
 art() { # file colour size

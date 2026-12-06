@@ -194,18 +194,40 @@ def _tenth(v):
     return "%.1f" % (math.floor(float(v) * 10 + 0.5) / 10.0)
 
 
-def ten_scores(item):
-    """[(name, colour, '7.8')] for the switched-on sources Silo has."""
-    from granary import kodiutils as ku
-    out = []
-    for key, field, name, colour in TEN_SOURCES:
+def source_scores(item):
+    """{"imdb": 7.8, "tmdb": 7.3} out of 10: films and series carry
+    rating_imdb / rating_tmdb, episodes a `ratings` list (0-100 scores),
+    seasons the average of their episodes (set by the seasons list)."""
+    out = {}
+    for key, field, _, _ in TEN_SOURCES:
         v = item.get(field)
-        if v in (None, "", 0) or not ku.setting_bool("rating_show_" + key, False):
-            continue
         try:
-            out.append((name, colour, _tenth(v)))
+            if v not in (None, "", 0) and 0 < float(v) <= 10:
+                out[key] = float(v)
         except (TypeError, ValueError):
             pass
+    for r in item.get("ratings") or []:
+        key = r.get("source")
+        if key in ("imdb", "tmdb") and key not in out:
+            try:
+                score = float(r.get("score"))
+                if 0 < score <= 100:
+                    out[key] = score / 10.0
+            except (TypeError, ValueError):
+                pass
+    for key, v in (item.get("_season_ratings") or {}).items():
+        out.setdefault(key, v)
+    return out
+
+
+def ten_scores(item):
+    """[(name, colour, '7.8')] for the switched-on sources the item has."""
+    from granary import kodiutils as ku
+    have = source_scores(item)
+    out = []
+    for key, _, name, colour in TEN_SOURCES:
+        if key in have and ku.setting_bool("rating_show_" + key, False):
+            out.append((name, colour, _tenth(have[key])))
     return out
 
 
@@ -219,10 +241,11 @@ def ratings_after_title(critic, audience, tens):
     return "  [LIGHT]%s[/LIGHT]" % more
 
 
-def ratings_plot_line(critic, audience, tens):
+def ratings_plot_line(critic, audience, tens, average=False):
     parts = [p for p in (rt_plot_line(critic, audience),) if p]
     parts += ["[COLOR %s]%s %s[/COLOR]" % (c, n, v) for n, c, v in tens]
-    return "  \u00b7  ".join(parts)
+    line = "  \u00b7  ".join(parts)
+    return line + ("  (season average)" if average and tens else "")
 
 # Silo's overlay_summary spellings → what Kodi's media flags expect.
 RESOLUTIONS = {"2160p": (3840, 2160), "1440p": (2560, 1440), "1080p": (1920, 1080), "1080i": (1920, 1080),
@@ -289,7 +312,7 @@ def build(item, client, show_series=False, extra_plot=None, cc=True):
     critic, audience = rt_scores(item) if t in ("movie", "series") else (None, None)
     if not ku.setting_bool("rating_show_rt", True):
         critic = audience = None
-    tens = ten_scores(item) if t in ("movie", "series") else []
+    tens = ten_scores(item) if t in ("movie", "series", "season", "episode") else []
     rt_mode = ku.setting_int("rt_scores", RT_TITLE) if (critic is not None or audience is not None or tens) \
         else RT_OFF
     if cc and rt_mode in (RT_TITLE, RT_BOTH):
@@ -312,7 +335,7 @@ def build(item, client, show_series=False, extra_plot=None, cc=True):
     tag.setTitle(title)
     plot = item.get("overview") or ""
     if rt_mode in (RT_PLOT, RT_BOTH):
-        plot = (ratings_plot_line(critic, audience, tens) + "\n\n" + plot).strip()
+        plot = (ratings_plot_line(critic, audience, tens, t == "season") + "\n\n" + plot).strip()
     if extra_plot:
         plot = (extra_plot + "\n\n" + plot).strip()
     if plot:
@@ -333,12 +356,12 @@ def build(item, client, show_series=False, extra_plot=None, cc=True):
         tag.setStudios([s if isinstance(s, str) else s.get("name", "") for s in item["studios"]])
     if item.get("content_rating"):
         tag.setMpaa(item["content_rating"])
-    rating = item.get("rating_imdb") or item.get("rating_tmdb")
-    if rating:
-        try:
-            tag.setRating(float(rating), 0, "imdb" if item.get("rating_imdb") else "tmdb", True)
-        except (TypeError, ValueError):
-            pass
+    scores = source_scores(item)
+    for key in ("imdb", "tmdb"):
+        if key in scores:
+            # Kodi's own rating, which skins show: IMDb, else TMDB.
+            tag.setRating(round(scores[key], 2), 0, key, True)
+            break
     # For skins that show Rotten Tomatoes with their own artwork (the
     # names other add-ons use), whatever the setting above.
     rt_critic, rt_audience = rt_scores(item) if t in ("movie", "series") else (None, None)

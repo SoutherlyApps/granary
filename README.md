@@ -117,7 +117,7 @@ Granary gives Kodi each title's resolution, HDR, video codec and audio format (f
 Films and series can show their ratings after the title (like CC), at the top of the plot, or both: *Settings > Interface > Ratings* (off, after the title (default), top of the plot, both), with a switch per source:
 
 - **Rotten Tomatoes** (on): critics and audience, `87% 92%`. Critics red when fresh (60% or more), green when rotten; audience gold when liked (60% or more), grey when not. The plot line labels them: `RT 87% · RT Audience 92%`.
-- **IMDb** (off) in yellow and **TMDB** (off) in blue, out of 10: `7.8`.
+- **IMDb** (off) in yellow and **TMDB** (off) in blue, out of 10: `7.8`. Films, series and episodes have their own; a season shows the average of its episodes (the plot says so), as Silo rates episodes, not seasons. Kodi's own rating field gets them too (IMDb, else TMDB), so the skin's rating shows for seasons and episodes even with these off.
 
 They're plain text, no rating sites' artwork, and come from your Silo server. IMDb and TMDB ratings are on Silo's titles when its metadata has them. Rotten Tomatoes is hidden until Silo's administrator turns that source on (*extra rating sources* `rt_critic,rt_audience`; the scores come from the library's NFO files, as Radarr and tinyMediaManager write them, or a metadata plugin). The Rotten Tomatoes scores also go into Kodi's own rating fields (`tomatometerallcritics`, `tomatometerallaudience`), so skins that show them with their own artwork can.
 

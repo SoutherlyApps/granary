@@ -325,9 +325,12 @@ def seasons(ctx):
         series = ctx.client.item(sid, image_size=ku.image_size())
     except SiloError:
         series = {}
+    averages = season_ratings(ctx.client, sid, lst)
     for s in lst:
         s["type"] = "season"
         s["series_id"] = sid
+        if averages.get(s.get("season_number")):
+            s["_season_ratings"] = averages[s.get("season_number")]
         s.setdefault("series_title", series.get("title"))
         if not s.get("poster_url"):
             s["poster_url"] = series.get("poster_url")
@@ -336,6 +339,35 @@ def seasons(ctx):
         s["_series"] = series
     entries = _entries(ctx, lst, show_series=False)
     _finish(ctx, entries, "seasons", category=series.get("title"))
+
+
+def season_ratings(client, sid, seasons, workers=6):
+    """{season number: {"imdb": average, "tmdb": average}} of its episodes'
+    ratings (Silo rates episodes, not seasons). One request per season, in
+    parallel; skipped for shows with very many seasons."""
+    numbers = [s.get("season_number") for s in seasons if s.get("season_number") is not None]
+    if not numbers or len(numbers) > 40:
+        return {}
+    try:
+        if client._expiring():
+            client.refresh()
+    except Exception:  # noqa: BLE001
+        return {}
+    from concurrent.futures import ThreadPoolExecutor
+
+    def one(n):
+        try:
+            eps = client.episodes(sid, n, image_size="small")
+        except Exception:  # noqa: BLE001 - a season without an average is fine
+            return n, {}
+        sums = {}
+        for e in eps:
+            for key, v in items.source_scores(e).items():
+                sums.setdefault(key, []).append(v)
+        return n, {k: sum(v) / len(v) for k, v in sums.items()}
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        return {n: avg for n, avg in pool.map(one, numbers) if avg}
 
 
 def episodes(ctx):

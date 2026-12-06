@@ -1563,6 +1563,32 @@ class GranaryEndToEnd(unittest.TestCase):
             self.assertEqual(find("Sample Film")[1].getLabel(),
                              "Sample Film (2020)  [LIGHT][COLOR %s]7.8[/COLOR][/LIGHT]" % imdb)
 
+            # Series, seasons (the average of their episodes) and episodes.
+            xbmcaddon.SETTINGS.update(rt_scores="3", rating_show_imdb="true", rating_show_tmdb="true")
+            run("catalog", type="series")
+            self.assertIn("[COLOR %s]8.4[/COLOR]" % imdb, find("Sample Show")[1].getLabel())
+            run("seasons", id="series-tvdb-900003")
+            s1, s2 = [e[1] for e in rows()]
+            # Season 1: IMDb (8.1 + 7.6) / 2 = 7.85, TMDB (7.95 + 7.25) / 2 = 7.6; season 2: TMDB 6.9 only.
+            self.assertEqual(s1.getLabel(), "Season 1  [LIGHT][COLOR %s]7.9[/COLOR] [COLOR %s]7.6[/COLOR][/LIGHT]"
+                             % (imdb, tmdb))
+            self.assertEqual(s2.getLabel(), "Season 2  [LIGHT][COLOR %s]6.9[/COLOR][/LIGHT]" % tmdb)
+            self.assertTrue(s1.tag.data["plot"].startswith(
+                "[COLOR %s]IMDb 7.9[/COLOR]  \u00b7  [COLOR %s]TMDB 7.6[/COLOR]  (season average)" % (imdb, tmdb)))
+            self.assertEqual(s1.tag.data["rating"], (7.85, 0, "imdb", True))
+            self.assertEqual(s2.tag.data["rating"], (6.9, 0, "tmdb", True))
+            run("episodes", series="series-tvdb-900003", season="1")
+            e1, e2 = [e[1] for e in rows()]
+            self.assertIn("[COLOR %s]8.1[/COLOR] [COLOR %s]8.0[/COLOR]" % (imdb, tmdb), e1.getLabel())
+            self.assertIn("[COLOR %s]7.6[/COLOR] [COLOR %s]7.3[/COLOR]" % (imdb, tmdb), e2.getLabel())
+            self.assertEqual(e1.tag.data["rating"], (8.1, 0, "imdb", True))
+            self.assertNotIn("season average", e1.tag.data["plot"])
+            # Kodi's own rating field (what skins show) even with Granary's ratings off.
+            xbmcaddon.SETTINGS["rt_scores"] = "0"
+            run("episodes", series="series-tvdb-900003", season="2")
+            self.assertEqual(rows()[0][1].tag.data["rating"], (6.9, 0, "tmdb", True))
+            self.assertEqual(rows()[0][1].getLabel(), "2x01. Episode 1 of Season 2")
+
             xbmcaddon.SETTINGS["rt_scores"] = "0"
             run("catalog", type="movie")
             self.assertEqual(find("Sample Film")[1].getLabel(), "Sample Film (2020)")
