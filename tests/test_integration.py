@@ -1253,7 +1253,14 @@ class GranaryEndToEnd(unittest.TestCase):
             self.assertIn("Trakt", labels())
             run("trakt")
             self.assertEqual(labels(), ["[B]Sign in to Trakt[/B]"])
-            run(**params_of(xbmcplugin.DIR["items"][0][0]))
+            from granary import qr
+            drawn, real_png = [], qr.png
+            qr.png = lambda text, path, *a, **k: (drawn.append(text), real_png(text, path, *a, **k))[1]
+            try:
+                run(**params_of(xbmcplugin.DIR["items"][0][0]))
+            finally:
+                qr.png = real_png
+            self.assertEqual(drawn, ["https://trakt.tv/activate?code=ABCD1234"])    # the code on the link
             win = [w for w in xbmcgui.WindowDialog.INSTANCES if getattr(w, "text", None)][-1]
             self.assertIn("ABCD1234", win.text.text)
             self.assertFalse(win.shown)

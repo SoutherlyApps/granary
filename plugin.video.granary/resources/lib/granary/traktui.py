@@ -60,7 +60,10 @@ def sign_in():
              "2. Sign in to Trakt there if asked, enter the code below and approve.\n\n"
              "Code:  [B]%s[/B]\n\n"
              "No QR scanner? On your phone or computer open\n[B]%s[/B]" % (code, uri))
-    win, qr_path = qrwindow.show("Sign in to Trakt", uri, lines)
+    # Trakt sends only the page's address. The code goes on the link too: if
+    # Trakt's page reads it, the box is filled in; if not, nothing changes.
+    link = "%s%scode=%s" % (uri, "&" if "?" in uri else "?", code) if code else uri
+    win, qr_path = qrwindow.show("Sign in to Trakt", link, lines)
     try:
         while time.time() < deadline:
             left = int(deadline - time.time())
