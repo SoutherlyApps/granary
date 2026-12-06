@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Granary for Silo - Privacy</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:680px;margin:2em auto;padding:0 16px}code{background:#eee;padding:2px 4px;border-radius:4px}h2{margin-top:1.6em}</style>
+</head><body>
+<h1>Granary for Silo: privacy</h1>
+<p>Granary for Silo is a Kodi add-on that plays films and series from a Silo media server you choose. It runs on your
+Kodi device. There is no Granary account, no advertising and no analytics: the developer receives nothing from your
+device unless you send a problem report (below).</p>
+
+<h2>Your Silo server</h2>
+<p>Granary connects only to the Silo server address you enter. Your Silo sign-in is stored on your Kodi device, in
+Kodi's add-on data folder. What you watch and where you stopped is sent to that Silo server, so it can keep your resume
+points, Continue Watching and watched status.</p>
+
+<h2>Trakt (optional)</h2>
+<p>Granary for Silo uses Trakt but is not endorsed or certified by Trakt.</p>
+<p>Trakt is used only if you sign in to it (<i>Settings &rarr; Trakt</i>), and can be switched off at any time
+(<i>Use Trakt</i>). When you sign in:</p>
+<ul>
+<li>Your Trakt sign-in (access and refresh tokens) is stored on your Kodi device only.</li>
+<li>Granary reads your Trakt watchlist, lists, liked lists, collection and watched history, to show them in Kodi and
+match them against your Silo server. Copies are kept on the device for minutes to hours, to keep lists fast.</li>
+<li>Granary sends Trakt what you watch (scrobbling): the title, and the start, pause and stop of playback with how far
+you got, so Trakt can show it, keep your place and count it as watched. You can turn scrobbling off. If Trakt can't be
+reached, a stop is kept on the device and sent later; unsent ones are dropped after a week.</li>
+<li>These requests go directly between your device and Trakt (<code>api.trakt.tv</code>). The developer does not
+receive your Trakt data.</li>
+<li><i>Sign out of Trakt</i> revokes the sign-in with Trakt and deletes it from the device.</li>
+</ul>
+
+<h2>Problem reports (only when you send one)</h2>
+<p><i>Report a problem</i> uploads part of the Kodi log to the Granary report service (hosted on Vercel), so the
+developer can see what went wrong. Before it leaves your device, Granary removes server addresses and other hosts,
+sign-in tokens and signed links, passwords and PINs, account and profile names, e-mail, IP and MAC addresses, and user
+names in folder paths. You then write a description on your phone; it becomes a <b>public</b> issue on
+<a href="https://github.com/andrewf13/granary/issues">GitHub</a> with an excerpt of the cleaned log. Full logs are
+kept privately and deleted after 90 days.</p>
+
+<h2>Contact</h2>
+<p>Questions or requests: <a href="https://github.com/andrewf13/granary/issues">GitHub issues</a>.</p>
+<p><a href="./">Granary for Silo</a></p>
+</body></html>

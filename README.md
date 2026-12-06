@@ -65,6 +65,8 @@ Watched ticks, resume points and progress go back to Silo while you watch. The o
 
 ## Trakt
 
+*Granary for Silo uses Trakt but is not endorsed or certified by Trakt.*
+
 Silo no longer connects to Trakt, so Granary signs in to Trakt itself: *Settings > Trakt > Sign in to Trakt...* shows a QR code of Trakt's activation page and the code to enter there. The sign-in belongs to this Kodi, whichever Silo server or profile is in use. *Settings > Trakt > Use Trakt* switches all of it off (the Trakt menu entry, scrobbling, watched marks) and keeps the sign-in for later.
 
 *Trakt* in the main menu then has your **Watchlist**, **My lists**, **Liked lists** (other people's lists you liked), **Collection**, **Popular** and **Trending lists**, and **Search Trakt lists...** (by name, or paste a trakt.tv list link). Lists open in the order their owner chose on Trakt; **Sort:** at the top changes it (added to the list, added to Silo, on Silo first, title, release date, running time, Trakt rating). The Watchlist, the Collection and other lists each remember their own order. Seasons and episodes on a list show as their series, once.
@@ -268,6 +270,8 @@ tools/make_art.py            draws the icon and fanart
 ```
 
 See [tests/README.md](tests/README.md) for running the tests and [CONTEXT.md](CONTEXT.md) for design notes.
+
+Privacy: [andrewf13.github.io/granary/privacy.html](https://andrewf13.github.io/granary/privacy.html).
 
 Unofficial. Not affiliated with Silo Media L.L.C. "Silo" is their trademark. Written from scratch against Silo's published API docs. No Silo client code is copied.
 
