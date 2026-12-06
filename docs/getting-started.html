@@ -1,40 +1,124 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Granary for Silo - Getting started</title>
+<title>Getting started with Granary</title>
+<meta name="description" content="Install Granary for Silo in Kodi, sign in with your phone, and find your way around.">
+<link rel="icon" href="repo/plugin.video.granary/resources/media/icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&display=swap" rel="stylesheet">
 <style>
-body{font:16px/1.55 system-ui,sans-serif;max-width:720px;margin:2em auto;padding:0 16px;color:#1d1d1f;overflow-wrap:anywhere}
-code{background:#eee;padding:2px 4px;border-radius:4px}
-h2{margin-top:1.8em;border-bottom:1px solid #ddd;padding-bottom:.2em}
-h3{margin-bottom:.3em}
-.tip{background:#f4f1ea;border-left:4px solid #c07a3a;padding:.6em 1em;margin:1em 0}
-nav a{margin-right:.8em;display:inline-block}
-li{margin:.2em 0}
-@media (prefers-color-scheme: dark){body{background:#16181c;color:#e4e4e4}code{background:#2a2d33}
-h2{border-color:#333}.tip{background:#24211c}a{color:#8ab4f8}}
+:root{
+  --dusk:#1C2440; --harvest:#C4703C; --link:#9C4E22; --sun:#FAD68C; --barn:#7A2822; --silo:#D6CEBE;
+  --field:#2E3628; --trim:#F0E8D6;
+  --page:#F2F3F7; --text:#1C2440; --soft:#4A5270; --rule:#D9DBE4; --code:#E4E6EE; --tip:#F7EDE6;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --page:#141A2E; --text:#ECE6D8; --soft:#AEB4C8; --rule:#2B3350; --code:#232B45; --tip:#2A2330; --link:#F0A56E;
+}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion: reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--page);color:var(--text);font:17px/1.65 "Atkinson Hyperlegible",system-ui,sans-serif;
+  overflow-wrap:anywhere}
+a{color:var(--link);text-underline-offset:3px}
+a:focus-visible{outline:3px solid var(--harvest);outline-offset:3px;border-radius:3px}
+b{font-weight:700}
+code{font:0.92em ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code);padding:.1em .35em;border-radius:4px}
+
+/* The one loud thing: the dusk over the barn and silo, as in Granary's icon. */
+.hero{position:relative;color:var(--trim);
+  background:linear-gradient(180deg,#1C2440 0%,#3B3550 38%,#8A5A48 72%,#C4703C 100%);overflow:hidden}
+.hero-inner{position:relative;z-index:2;max-width:760px;margin:0 auto;padding:56px 24px 190px}
+.brand{display:flex;align-items:center;gap:14px;margin:0 0 28px}
+.brand img{width:52px;height:52px;border-radius:12px;box-shadow:0 0 0 1px rgba(240,232,214,.25)}
+.brand span{font:600 19px/1.2 "Bricolage Grotesque",sans-serif;letter-spacing:.01em}
+h1{font:800 clamp(44px,8vw,76px)/0.98 "Bricolage Grotesque",sans-serif;margin:0;letter-spacing:-.025em;
+  font-variation-settings:"opsz" 96}
+.lede{max-width:34em;margin:18px 0 0;font-size:19px;color:#EADFCB}
+.scene{position:absolute;left:0;right:0;bottom:0;width:100%;height:210px;z-index:1}
+.sun{animation:rise 1.6s cubic-bezier(.2,.7,.2,1) both .2s}
+@keyframes rise{from{transform:translateY(70px);opacity:.2}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion: reduce){.sun{animation:none}}
+
+.jump{max-width:760px;margin:0 auto;padding:18px 24px 0;display:flex;flex-wrap:wrap;gap:6px 18px;font-size:16px}
+.jump a{color:var(--soft);text-decoration:none;border-bottom:2px solid transparent;padding:2px 0}
+.jump a:hover{color:var(--text);border-color:var(--harvest)}
+
+main{max-width:760px;margin:0 auto;padding:8px 24px 40px}
+h2{font:800 32px/1.15 "Bricolage Grotesque",sans-serif;letter-spacing:-.015em;margin:56px 0 12px;
+  font-variation-settings:"opsz" 48}
+h2 small{font:400 17px "Atkinson Hyperlegible",sans-serif;color:var(--soft);letter-spacing:0;margin-left:.4em}
+main p,main li{max-width:68ch}
+main ul{padding-left:1.2em}
+main ul li{margin:.45em 0}
+main ul li::marker{color:var(--harvest)}
+
+/* Real sequences only: install and sign-in steps on sun discs. */
+ol.steps{list-style:none;counter-reset:step;padding:0;margin:18px 0}
+ol.steps>li{counter-increment:step;position:relative;padding:2px 0 14px 54px;margin:0}
+ol.steps>li::before{content:counter(step);position:absolute;left:0;top:0;width:36px;height:36px;border-radius:50%;
+  background:var(--sun);color:var(--dusk);font:800 18px/36px "Bricolage Grotesque",sans-serif;text-align:center}
+ol.steps>li:not(:last-child)::after{content:"";position:absolute;left:17px;top:40px;bottom:2px;width:2px;
+  background:var(--rule)}
+
+.tip{background:var(--tip);border-left:4px solid var(--barn);padding:12px 16px;margin:20px 0;border-radius:0 8px 8px 0}
+.note{color:var(--soft);font-size:15px}
+
+footer{background:var(--field);color:#C9CDB8;margin-top:56px}
+footer .in{max-width:760px;margin:0 auto;padding:28px 24px 36px;display:flex;flex-wrap:wrap;gap:10px 28px;font-size:15px}
+footer a{color:var(--trim)}
+@media (max-width:520px){
+  body{font-size:16px}.hero-inner{padding:40px 20px 160px}.scene{height:170px}
+  main,.jump,footer .in{padding-left:20px;padding-right:20px}h2{font-size:28px}
+}
 </style>
 </head><body>
-<h1>Granary for Silo: getting started</h1>
-<p>Granary lets you watch films and series from a <b>Silo media server</b> in <b>Kodi</b>: on an NVIDIA Shield, an Android TV box,
-a Fire TV, a PC or a Mac. Your Silo watchlist, favourites and where you stopped stay in step with the other Silo apps.</p>
-<nav><a href="#need">What you need</a><a href="#install">Install</a><a href="#signin">Sign in</a><a href="#around">Finding your way</a>
-<a href="#watching">Watching</a><a href="#trakt">Trakt</a><a href="#settings">Settings</a><a href="#help">Help</a></nav>
 
+<header class="hero">
+  <div class="hero-inner">
+    <p class="brand"><img src="repo/plugin.video.granary/resources/media/icon.png" alt=""><span>Granary for Silo</span></p>
+    <h1>Getting started</h1>
+    <p class="lede">Watch films and series from a Silo media server in Kodi, on an NVIDIA Shield, an Android TV or Fire TV box,
+      a PC or a Mac. Your watchlist, favourites and where you stopped stay in step with the other Silo apps.</p>
+  </div>
+  <svg class="scene" viewBox="0 0 1200 210" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+    <circle class="sun" cx="900" cy="88" r="46" fill="#FAD68C"/>
+    <rect x="0" y="176" width="1200" height="34" fill="#2E3628"/>
+    <g transform="translate(950 0)">
+      <rect x="128" y="40" width="58" height="136" fill="#D6CEBE"/>
+      <path d="M128 40 a29 29 0 0 1 58 0z" fill="#96928C"/>
+      <g stroke="#96928C" stroke-width="2.5"><line x1="128" y1="63" x2="186" y2="63"/><line x1="128" y1="86" x2="186" y2="86"/>
+        <line x1="128" y1="109" x2="186" y2="109"/><line x1="128" y1="132" x2="186" y2="132"/><line x1="128" y1="155" x2="186" y2="155"/></g>
+      <rect x="0" y="96" width="132" height="80" fill="#7A2822"/>
+      <path d="M-8 96 L66 44 L140 96z" fill="#461816"/>
+      <rect x="55" y="66" width="22" height="20" fill="#F0E8D6"/>
+      <g fill="none" stroke="#F0E8D6" stroke-width="4"><rect x="40" y="120" width="52" height="56"/>
+        <line x1="40" y1="120" x2="92" y2="176"/><line x1="92" y1="120" x2="40" y2="176"/></g>
+    </g>
+  </svg>
+</header>
+
+<nav class="jump" aria-label="On this page">
+  <a href="#need">What you need</a><a href="#install">Install</a><a href="#signin">Sign in</a><a href="#around">Finding your way</a>
+  <a href="#watching">Watching</a><a href="#trakt">Trakt</a><a href="#settings">Settings</a><a href="#help">Help</a>
+</nav>
+
+<main>
 <h2 id="need">What you need</h2>
 <ul>
 <li><b>Kodi 20 or later</b> (Kodi 21 or 22 recommended), from your device's app store or <a href="https://kodi.tv/download">kodi.tv</a>.</li>
 <li><b>A Silo account</b> on the server you'll watch from: the server's owner invites you. You'll need the server's address,
 the one you use for the Silo web app, such as <code>https://silo.example.com</code>.</li>
-<li>A phone, to approve the sign-in (it's quicker than typing on a remote).</li>
+<li>A phone, to approve the sign-in. It's quicker than typing on a remote.</li>
 </ul>
 
-<h2 id="install">Install (once)</h2>
+<h2 id="install">Install <small>once</small></h2>
 <p>You add Granary's repository to Kodi; after that Kodi installs updates by itself.</p>
-<ol>
+<ol class="steps">
 <li>In Kodi: <b>Settings &rarr; System &rarr; Add-ons</b>, turn on <b>Unknown sources</b> and confirm the warning.</li>
 <li><b>Settings &rarr; File manager &rarr; Add source</b>. Select <i>&lt;None&gt;</i>, type
 <code>https://andrewf13.github.io/granary/</code>, name it <code>granary</code>, then <b>OK</b>.</li>
 <li><b>Settings &rarr; Add-ons &rarr; Install from zip file &rarr; granary &rarr; repository.granary-1.0.0.zip</b>.
-(This small add-on just tells Kodi where Granary's updates live.)</li>
+This small add-on just tells Kodi where Granary's updates live.</li>
 <li><b>Install from repository &rarr; Granary repository &rarr; Video add-ons &rarr; Granary for Silo &rarr; Install</b>.</li>
 <li>Open it from <b>Add-ons &rarr; Video add-ons &rarr; Granary for Silo</b>. To get there faster, long-press it and choose
 <i>Add to favourites</i>, or add it to your skin's home menu.</li>
@@ -43,13 +127,13 @@ the one you use for the Silo web app, such as <code>https://silo.example.com</co
 remote for iPhone) or a USB keyboard make it easy.</div>
 
 <h2 id="signin">Sign in</h2>
-<ol>
+<ol class="steps">
 <li>Open Granary and choose <b>Sign in to Silo</b>.</li>
 <li>Enter your Silo server's address.</li>
 <li>Choose <b>With a code</b>. The TV shows a <b>QR code</b>: point your phone's camera at it. Silo's approval page opens
 with the code already filled in. Sign in there if asked, check the <b>two words</b> on your phone match the ones on the
 TV, and approve. The TV carries on by itself.<br>
-No QR scanner? Open the address shown on the TV in any browser and type the 8-digit code.</li>
+<span class="note">No QR scanner? Open the address shown on the TV in any browser and type the 8-digit code.</span></li>
 <li>Pick your profile. Profiles with a PIN ask for it.</li>
 </ol>
 <p>You stay signed in. <i>Switch profile</i> is in Granary's main menu; <i>Sign out</i> is in its settings.</p>
@@ -61,7 +145,7 @@ No QR scanner? Open the address shown on the TV in any browser and type the 8-di
 <li><b>Favorites</b> and <b>Watchlist</b>: the same lists as in the Silo app. The <b>Sort</b> entry at the top changes the order.</li>
 <li><b>Calendar</b>: episodes airing and films coming out. <b>Search</b>: films, shows and episodes.</li>
 <li><b>Long-press</b> (or press <i>Menu</i>) on any title for more: add to favourites or watchlist, mark as watched, play from
-the beginning, choose another edition or version, or download it (when the server allows).</li>
+the beginning, choose another edition or version, or download it when the server allows.</li>
 <li>Don't use some of the main menu? Long-press an entry and choose <b>Hide from this menu</b>. <i>Show hidden items...</i>
 in the same menu, or <b>Settings &rarr; Main menu</b>, brings it back.</li>
 </ul>
@@ -80,10 +164,10 @@ counts down to the next one.</li>
 reconnecting</i> in the corner and carries on from where it stopped once the connection is back.</li>
 </ul>
 
-<h2 id="trakt">Trakt (optional)</h2>
+<h2 id="trakt">Trakt <small>optional</small></h2>
 <p>If you use <a href="https://trakt.tv">Trakt</a>, Granary can show your Trakt lists and keep Trakt up to date with what you
 watch. Not a Trakt user? Turn it off under <b>Settings &rarr; Trakt &rarr; Use Trakt</b> and the Trakt entry disappears.</p>
-<ol>
+<ol class="steps">
 <li><b>Settings &rarr; Trakt &rarr; Sign in to Trakt...</b> shows a QR code of Trakt's activation page and a code. Scan it, sign
 in to Trakt, type the code and approve.</li>
 <li><b>Trakt</b> in the main menu then has your watchlist, your lists, lists you've liked, your collection and popular lists.
@@ -93,7 +177,7 @@ A green dot after a title means you've watched it on Trakt.</li>
 </ol>
 <div class="tip">Also have the <b>Trakt add-on</b> (script.trakt) installed? Turn off its scrobbling (its settings &rarr;
 Scrobbling), or each play is counted twice. Granary reminds you once.</div>
-<p>Granary for Silo uses Trakt but is not endorsed or certified by Trakt.</p>
+<p class="note">Granary for Silo uses Trakt but is not endorsed or certified by Trakt.</p>
 
 <h2 id="settings">Settings worth knowing</h2>
 <p>Granary's settings are under <b>Add-ons &rarr; Video add-ons</b>: long-press <b>Granary for Silo</b> &rarr; <b>Settings</b>, or the
@@ -118,7 +202,9 @@ not your account.</li>
 <li>Something odd right after an update? Close Kodi completely and open it again.</li>
 <li>Can't sign in? Check the address works in your phone's browser first: it's the Silo web app's address.</li>
 </ul>
+</main>
 
-<p><a href="./">Install page</a> &middot; <a href="privacy.html">Privacy</a> &middot;
-<a href="https://github.com/andrewf13/granary">Source (MIT)</a></p>
+<footer><div class="in">
+  <a href="./">Install page</a><a href="privacy.html">Privacy</a><a href="https://github.com/andrewf13/granary">Source on GitHub (MIT)</a>
+</div></footer>
 </body></html>
