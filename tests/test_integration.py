@@ -686,13 +686,18 @@ class GranaryEndToEnd(unittest.TestCase):
         saved = dict(st.data)
         st.clear_session()
 
+        seen = {}
+
         def approve():
-            # Wait for the add-on to show the code, then approve it as the user.
+            # Wait for the sign-in screen, read its QR code like a phone would,
+            # then approve as the user.
             for _ in range(100):
-                prog = [s for s in xbmcgui.SHOWN if s[0] == "progress"]
-                if prog:
-                    text = prog[0][1]
+                wins = [w for w in xbmcgui.WindowDialog.INSTANCES if w.shown and getattr(w, "text", None)]
+                if wins:
+                    win = wins[-1]
+                    text = win.text.text
                     code = text.split("enter the code")[1].split("[B]")[1].split("[/B]")[0]
+                    seen["text"] = text
                     admin_call("POST", "/auth/device/approve", {"code": code.replace("-", "")}, token=self.token)
                     return
                 time.sleep(0.2)
@@ -705,6 +710,8 @@ class GranaryEndToEnd(unittest.TestCase):
         finally:
             t.join()
         self.assertTrue(ok)
+        self.assertIn("Scan the code", seen["text"])
+        self.assertFalse(any(w.shown for w in xbmcgui.WindowDialog.INSTANCES))     # closed afterwards
         st = ku.state()
         self.assertTrue(st.signed_in)
         self.assertTrue(st.get("profile_id"))
@@ -1247,7 +1254,9 @@ class GranaryEndToEnd(unittest.TestCase):
             run("trakt")
             self.assertEqual(labels(), ["[B]Sign in to Trakt[/B]"])
             run(**params_of(xbmcplugin.DIR["items"][0][0]))
-            self.assertIn("ABCD1234", [m for k, m in xbmcgui.SHOWN if k == "progress"][0])
+            win = [w for w in xbmcgui.WindowDialog.INSTANCES if getattr(w, "text", None)][-1]
+            self.assertIn("ABCD1234", win.text.text)
+            self.assertFalse(win.shown)
             self.assertEqual(xbmcaddon.SETTINGS["trakt_user"], "tester")
             self.assertIn("Container.Refresh", xbmc.BUILTINS[-1])
 
@@ -1415,6 +1424,23 @@ class GranaryEndToEnd(unittest.TestCase):
             xbmcaddon.SETTINGS.pop("trakt_mark_style")
             xbmcaddon.SETTINGS["trakt_watched_mark"] = "true"
 
+            # Trakt switched off: no menu entry, no marks, no scrobbling; the sign-in stays.
+            from granary import scrobble
+            xbmcaddon.SETTINGS["trakt_enabled"] = "false"
+            try:
+                run()
+                self.assertNotIn("Trakt", labels())
+                run("trakt")
+                self.assertEqual(labels(), ["Trakt is switched off (Settings > Trakt > Use Trakt)"])
+                run("catalog", type="movie")
+                self.assertNotIn(tick, find("Sample Film")[1].getLabel())
+                self.assertFalse(scrobble.enabled())
+            finally:
+                xbmcaddon.SETTINGS["trakt_enabled"] = "true"
+            run()
+            self.assertIn("Trakt", labels())
+            self.assertTrue(scrobble.enabled())
+
             # My lists and liked lists.
             run("trakt_lists", kind="mine")
             self.assertEqual(labels(), ["Weekend"])
@@ -1503,7 +1529,8 @@ class GranaryEndToEnd(unittest.TestCase):
                           find("Another Film")[1].getLabel())
             self.assertEqual(find("Pcm Film")[1].getLabel(), "Pcm Film (2015)")          # no scores
             self.assertIn("87%", sample.tag.data["title"])
-            self.assertEqual(sample.tag.data["ratings"], [(8.7, 0, "tomatometerallcritics", False),
+            self.assertEqual(sample.tag.data["ratings"], [(7.8, 0, "imdb", True),
+                                                          (8.7, 0, "tomatometerallcritics", False),
                                                           (9.2, 0, "tomatometerallaudience", False)])
             self.assertNotIn("RT ", sample.tag.data.get("plot", ""))
 
@@ -1520,12 +1547,30 @@ class GranaryEndToEnd(unittest.TestCase):
             self.assertIn("87%", sample.getLabel())
             self.assertIn("RT Audience 92%", sample.tag.data["plot"])
 
+            # IMDb and TMDB too (out of 10, one decimal, halves up), each switched on alone.
+            imdb, tmdb = "FFF5C518", "FF01B4E4"
+            xbmcaddon.SETTINGS.update(rt_scores="1", rating_show_imdb="true", rating_show_tmdb="true")
+            run("catalog", type="movie")
+            self.assertEqual(find("Sample Film")[1].getLabel(),
+                             "Sample Film (2020)  [LIGHT][COLOR %s]87%%[/COLOR] [COLOR %s]92%%[/COLOR] "
+                             "[COLOR %s]7.8[/COLOR] [COLOR %s]7.3[/COLOR][/LIGHT]" % (fresh, liked, imdb, tmdb))
+            self.assertIn("[COLOR %s]5.1[/COLOR] [COLOR %s]5.0[/COLOR]" % (imdb, tmdb), find("Another Film")[1].getLabel())
+            xbmcaddon.SETTINGS.update(rt_scores="2", rating_show_rt="false", rating_show_tmdb="false")
+            run("catalog", type="movie")
+            self.assertTrue(find("Sample Film")[1].tag.data["plot"].startswith("[COLOR %s]IMDb 7.8[/COLOR]\n\n" % imdb))
+            xbmcaddon.SETTINGS.update(rt_scores="1")
+            run("catalog", type="movie")
+            self.assertEqual(find("Sample Film")[1].getLabel(),
+                             "Sample Film (2020)  [LIGHT][COLOR %s]7.8[/COLOR][/LIGHT]" % imdb)
+
             xbmcaddon.SETTINGS["rt_scores"] = "0"
             run("catalog", type="movie")
             self.assertEqual(find("Sample Film")[1].getLabel(), "Sample Film (2020)")
             self.assertNotIn("RT ", find("Sample Film")[1].tag.data.get("plot", ""))
         finally:
             xbmcaddon.SETTINGS["rt_scores"] = "0"
+            for k in ("rating_show_rt", "rating_show_imdb", "rating_show_tmdb"):
+                xbmcaddon.SETTINGS.pop(k, None)
 
     def test_99_sign_out(self):
         answer(True)

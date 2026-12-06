@@ -228,9 +228,9 @@ def marker():
     if not ku.setting_bool("trakt_watched_mark", True):
         return None
     try:
-        if not trakt.configured():
-            return None
         from granary import traktui
+        if not traktui.in_use():
+            return None
         tk = traktui.tokens()
         if not tk.signed_in:
             return None

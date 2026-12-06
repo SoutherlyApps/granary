@@ -162,8 +162,8 @@ def root(ctx):
     menu.append(("settings", items.folder_item("Settings", "settings", "DefaultAddonProgram.png")))
     menu.append(("report", items.folder_item("Report a problem", "report", "DefaultIconWarning.png",
                                              "Send your Kodi log and a description to the Granary developer.")))
-    from granary import trakt
-    if not trakt.configured():
+    from granary import traktui
+    if not traktui.in_use():
         menu = [m for m in menu if m[0] != "trakt"]
     hidden = [k for k, _ in MENU_KEYS if not ku.setting_bool("menu_" + k, True)]
     for key, entry in menu:

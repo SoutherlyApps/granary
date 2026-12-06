@@ -29,7 +29,7 @@ Already installed Granary from a zip file? Do steps 1-4 once. Kodi says the manu
 1. Open Granary and choose **Sign in to Silo**.
 2. Enter your server address: the same one you use for the Silo web app, e.g. `http://192.168.1.20:8090` or `https://silo.example.com`.
 3. Choose how to sign in:
-   - **With a code.** The TV shows an 8-digit code. On your phone, open `<server>/activate` (already signed in to Silo) and approve it. No typing passwords on the remote.
+   - **With a code.** The TV shows a QR code: scan it with your phone's camera and the approval page opens with the code already filled in; check the two words it shows match the TV's, and approve. No QR scanner? Open `<server>/activate` and type the 8-digit code shown beside it. No typing passwords on the remote.
    - **With username and password.**
 4. Pick your profile ("Who's watching?"). Profiles with a PIN ask for it.
 
@@ -65,7 +65,7 @@ Watched ticks, resume points and progress go back to Silo while you watch. The o
 
 ## Trakt
 
-Silo no longer connects to Trakt, so Granary signs in to Trakt itself: *Settings > Trakt > Sign in to Trakt...* shows a code and the Trakt page to enter it on (auth.trakt.tv/activate). The sign-in belongs to this Kodi, whichever Silo server or profile is in use.
+Silo no longer connects to Trakt, so Granary signs in to Trakt itself: *Settings > Trakt > Sign in to Trakt...* shows a QR code of Trakt's activation page and the code to enter there. The sign-in belongs to this Kodi, whichever Silo server or profile is in use. *Settings > Trakt > Use Trakt* switches all of it off (the Trakt menu entry, scrobbling, watched marks) and keeps the sign-in for later.
 
 *Trakt* in the main menu then has your **Watchlist**, **My lists**, **Liked lists** (other people's lists you liked), **Collection**, **Popular** and **Trending lists**, and **Search Trakt lists...** (by name, or paste a trakt.tv list link). Lists open in the order their owner chose on Trakt; **Sort:** at the top changes it (added to the list, added to Silo, on Silo first, title, release date, running time, Trakt rating). The Watchlist, the Collection and other lists each remember their own order. Seasons and episodes on a list show as their series, once.
 
@@ -112,11 +112,14 @@ Films and episodes that have subtitles (embedded or as separate files) show **[C
 
 Granary gives Kodi each title's resolution, HDR, video codec and audio format (from the best file Silo has), so skins show their flags (4K, DOLBY VISION, H.265, DTS-MA, 5.1 ...) in every list, not only for films you've played before. It also passes the studio, which many skins show as a logo. Both can be turned off under **Settings → Interface**: *Show quality flags* and *Show studio*. Whether and where the flags appear depends on the skin.
 
-## Rotten Tomatoes scores
+## Ratings
 
-When your Silo server shows Rotten Tomatoes as a rating source, films and series show their critics and audience scores after the title (like CC): `Heat 87% 92%`, critics first. Colours tell them apart: critics red when fresh (60% or more) and green when rotten; audience gold when liked (60% or more) and grey when not. They're plain text, no Rotten Tomatoes artwork. *Settings > Interface > Rotten Tomatoes scores*: off, after the title (default), top of the plot (a labelled line, `RT 87% · RT Audience 92%`), or both. The scores also go into Kodi's own rating fields (`tomatometerallcritics`, `tomatometerallaudience`), so skins that show Rotten Tomatoes with their own artwork can pick them up.
+Films and series can show their ratings after the title (like CC), at the top of the plot, or both: *Settings > Interface > Ratings* (off, after the title (default), top of the plot, both), with a switch per source:
 
-Silo hides Rotten Tomatoes until its administrator turns the source on: *Silo admin settings > catalog > extra rating sources* `rt_critic,rt_audience` (the scores come from the library's NFO files, as Radarr and tinyMediaManager write them, or from a metadata plugin). Without it, nothing shows.
+- **Rotten Tomatoes** (on): critics and audience, `87% 92%`. Critics red when fresh (60% or more), green when rotten; audience gold when liked (60% or more), grey when not. The plot line labels them: `RT 87% · RT Audience 92%`.
+- **IMDb** (off) in yellow and **TMDB** (off) in blue, out of 10: `7.8`.
+
+They're plain text, no rating sites' artwork, and come from your Silo server. IMDb and TMDB ratings are on Silo's titles when its metadata has them. Rotten Tomatoes is hidden until Silo's administrator turns that source on (*extra rating sources* `rt_critic,rt_audience`; the scores come from the library's NFO files, as Radarr and tinyMediaManager write them, or a metadata plugin). The Rotten Tomatoes scores also go into Kodi's own rating fields (`tomatometerallcritics`, `tomatometerallaudience`), so skins that show them with their own artwork can.
 
 ## Sorting
 
@@ -193,8 +196,9 @@ Leave room on the Shield: a 4K original can be 50 GB or more.
 | | Device plays HDR10/HLG, Dolby Vision, AV1 | on, on, off |
 | Interface | Watchlist order, Favorites order | date added, newest first |
 | | Items per page (25/50/100), artwork size, quality flags, studio, CC mark, debug logging | 50, large, on, on, on, off |
-| | Rotten Tomatoes scores: off / after the title / top of the plot / both | after the title |
-| Trakt | Signed in as, Sign in to Trakt, Sign out of Trakt | |
+| | Ratings: off / after the title / top of the plot / both; Rotten Tomatoes, IMDb, TMDB | after the title; on, off, off |
+| Trakt | Use Trakt | on |
+| | Signed in as, Sign in to Trakt, Sign out of Trakt | |
 | | Scrobble what you watch to Trakt, Notify when scrobbling | on, off |
 | | Watched mark: green dot / tick / [Seen] | green dot |
 | | Tick titles watched on Trakt | on |
@@ -249,7 +253,8 @@ plugin.video.granary/        the add-on (what goes in the zip)
     items.py      Silo item → Kodi ListItem (art, info, context menu)
     player.py     the play flow: edition → version → tracks → resume → start → Kodi
     service.py    background service: progress/stop reports, applies track choices
-    signin.py     sign-in by code or password, profile + PIN
+    signin.py     sign-in by code (QR) or password, profile + PIN
+    qr.py, qrcodegen.py, qrwindow.py   QR codes drawn on the device (Project Nayuki's encoder, MIT) and the sign-in screen
     trakt.py      Trakt client: device-code sign-in, token refresh, lists (no Kodi imports)
     library.py    the Silo library index Trakt lists are matched against (no Kodi imports)
     traktui.py    the Trakt menu, grey entries, sorting and Request on Silo

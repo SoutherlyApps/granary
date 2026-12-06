@@ -76,9 +76,9 @@ gen() { # file size seconds tone
   [ -f "$1" ] || ffmpeg -loglevel error -y -f lavfi -i "testsrc2=size=$2:rate=24" -f lavfi -i "sine=frequency=$4:sample_rate=48000" \
     -t "$3" -c:v libx264 -preset ultrafast -crf 35 -c:a aac -b:a 64k -metadata:s:a:0 language=eng "$1"
 }
-nfo_movie() { # dir title year tmdb [rt-critics rt-audience]
+nfo_movie() { # dir title year tmdb [rt-critics rt-audience imdb tmdb]
   local rt=""
-  [ -n "${5:-}" ] && rt="<ratings><rating name=\"tomatometerallcritics\" max=\"100\"><value>$5</value><votes>250</votes></rating><rating name=\"tomatometerallaudience\" max=\"100\"><value>$6</value><votes>5000</votes></rating></ratings>"
+  [ -n "${5:-}" ] && rt="<ratings><rating name=\"tomatometerallcritics\" max=\"100\"><value>$5</value><votes>250</votes></rating><rating name=\"tomatometerallaudience\" max=\"100\"><value>$6</value><votes>5000</votes></rating><rating name=\"imdb\" max=\"10\" default=\"true\"><value>$7</value><votes>12000</votes></rating><rating name=\"themoviedb\" max=\"10\"><value>$8</value><votes>800</votes></rating></ratings>"
   cat > "$1/movie.nfo" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <movie><title>$2</title><year>$3</year><plot>Sample film for Granary tests.</plot><genre>Drama</genre><genre>Test</genre><mpaa>PG-13</mpaa><premiered>$3-05-01</premiered><uniqueid type="tmdb" default="true">$4</uniqueid>$rt</movie>
@@ -91,8 +91,8 @@ gen "$S/Sample Film (2020) - 2160p.mkv" 3840x2160 30 440
 gen "$S/Sample Film (2020) - 1080p.mkv" 1920x1080 30 440
 gen "$S/Sample Film (2020) {edition-Director's Cut} - 1080p.mkv" 1920x1080 45 660
 gen "$A/Another Film (2019).mp4" 1280x720 25 330
-nfo_movie "$S" "Sample Film" 2020 900001 87 92      # Rotten Tomatoes: fresh, liked
-nfo_movie "$A" "Another Film" 2019 900002 45 30     # rotten, disliked
+nfo_movie "$S" "Sample Film" 2020 900001 87 92 7.8 7.25    # Rotten Tomatoes fresh, liked; IMDb, TMDB
+nfo_movie "$A" "Another Film" 2019 900002 45 30 5.1 4.95    # rotten, disliked
 if [ ! -f "$T/Multi Track Film (2018).mkv" ]; then
   printf '1\n00:00:01,000 --> 00:00:05,000\nHello from an external subtitle\n' > "$T/Multi Track Film (2018).en.srt"
   printf '1\n00:00:01,000 --> 00:00:05,000\nEmbedded English\n' > "$WORK/emb.srt"

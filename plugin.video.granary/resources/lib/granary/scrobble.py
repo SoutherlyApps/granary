@@ -38,7 +38,7 @@ def enabled():
         return False
     try:
         from granary import traktui
-        return trakt.configured() and traktui.tokens().signed_in
+        return traktui.in_use() and traktui.tokens().signed_in
     except Exception:  # noqa: BLE001
         return False
 

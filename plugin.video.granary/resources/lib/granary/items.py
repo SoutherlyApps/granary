@@ -181,6 +181,49 @@ def rt_plot_line(critic, audience):
         parts.append(_rt("audience", audience, "RT Audience %d%%" % audience))
     return "  \u00b7  ".join(parts)
 
+
+# IMDb and TMDB ratings, out of 10, from Silo (always on its cards when
+# known). Each source has its own switch; where they show is the same
+# setting as Rotten Tomatoes.
+TEN_SOURCES = (("imdb", "rating_imdb", "IMDb", "FFF5C518"), ("tmdb", "rating_tmdb", "TMDB", "FF01B4E4"))
+
+
+def _tenth(v):
+    """One decimal, halves away from zero (as Silo's own display)."""
+    import math
+    return "%.1f" % (math.floor(float(v) * 10 + 0.5) / 10.0)
+
+
+def ten_scores(item):
+    """[(name, colour, '7.8')] for the switched-on sources Silo has."""
+    from granary import kodiutils as ku
+    out = []
+    for key, field, name, colour in TEN_SOURCES:
+        v = item.get(field)
+        if v in (None, "", 0) or not ku.setting_bool("rating_show_" + key, False):
+            continue
+        try:
+            out.append((name, colour, _tenth(v)))
+        except (TypeError, ValueError):
+            pass
+    return out
+
+
+def ratings_after_title(critic, audience, tens):
+    rt = rt_after_title(critic, audience)
+    more = " ".join("[COLOR %s]%s[/COLOR]" % (c, v) for _, c, v in tens)
+    if not more:
+        return rt
+    if rt:
+        return rt[:-len("[/LIGHT]")] + " " + more + "[/LIGHT]"
+    return "  [LIGHT]%s[/LIGHT]" % more
+
+
+def ratings_plot_line(critic, audience, tens):
+    parts = [p for p in (rt_plot_line(critic, audience),) if p]
+    parts += ["[COLOR %s]%s %s[/COLOR]" % (c, n, v) for n, c, v in tens]
+    return "  \u00b7  ".join(parts)
+
 # Silo's overlay_summary spellings → what Kodi's media flags expect.
 RESOLUTIONS = {"2160p": (3840, 2160), "1440p": (2560, 1440), "1080p": (1920, 1080), "1080i": (1920, 1080),
                "720p": (1280, 720), "576p": (720, 576), "576i": (720, 576), "480p": (720, 480), "480i": (720, 480)}
@@ -244,10 +287,14 @@ def build(item, client, show_series=False, extra_plot=None, cc=True):
     # episodes, so the marks go on both.
     # Rotten Tomatoes first, then the Trakt mark, then CC.
     critic, audience = rt_scores(item) if t in ("movie", "series") else (None, None)
-    rt_mode = ku.setting_int("rt_scores", RT_TITLE) if (critic is not None or audience is not None) else RT_OFF
+    if not ku.setting_bool("rating_show_rt", True):
+        critic = audience = None
+    tens = ten_scores(item) if t in ("movie", "series") else []
+    rt_mode = ku.setting_int("rt_scores", RT_TITLE) if (critic is not None or audience is not None or tens) \
+        else RT_OFF
     if cc and rt_mode in (RT_TITLE, RT_BOTH):
-        label += rt_after_title(critic, audience)
-        title += rt_after_title(critic, audience)
+        label += ratings_after_title(critic, audience, tens)
+        title += ratings_after_title(critic, audience, tens)
     if cc and TRAKT_MARK and t in ("movie", "series", "season", "episode"):
         try:
             if TRAKT_MARK(item):
@@ -265,7 +312,7 @@ def build(item, client, show_series=False, extra_plot=None, cc=True):
     tag.setTitle(title)
     plot = item.get("overview") or ""
     if rt_mode in (RT_PLOT, RT_BOTH):
-        plot = (rt_plot_line(critic, audience) + "\n\n" + plot).strip()
+        plot = (ratings_plot_line(critic, audience, tens) + "\n\n" + plot).strip()
     if extra_plot:
         plot = (extra_plot + "\n\n" + plot).strip()
     if plot:
@@ -294,7 +341,8 @@ def build(item, client, show_series=False, extra_plot=None, cc=True):
             pass
     # For skins that show Rotten Tomatoes with their own artwork (the
     # names other add-ons use), whatever the setting above.
-    for name, score in (("tomatometerallcritics", critic), ("tomatometerallaudience", audience)):
+    rt_critic, rt_audience = rt_scores(item) if t in ("movie", "series") else (None, None)
+    for name, score in (("tomatometerallcritics", rt_critic), ("tomatometerallaudience", rt_audience)):
         if score is not None:
             tag.setRating(score / 10.0, 0, name, False)
     ids = {}

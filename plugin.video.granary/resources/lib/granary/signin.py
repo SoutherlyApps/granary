@@ -88,6 +88,9 @@ def password_login(client):
 
 
 def device_login(client):
+    """Sign in by code: a QR code to scan with a phone (the approval page
+    opens with the code filled in), or the address and code to type."""
+    from granary import qrwindow
     try:
         start = client.device_start()
     except SiloError as exc:
@@ -100,22 +103,19 @@ def device_login(client):
     interval = max(int(start.get("interval") or 5), 2)
     lifetime = max(int(start.get("expires_in") or 900), 1)
     deadline = time.time() + lifetime
-    prog = xbmcgui.DialogProgress()
-    prog.create("Sign in to Silo",
-                "On your phone or computer, open:\n[B]%s[/B]\nand enter the code  [B]%s[/B]\n\n(or open %s)"
-                % (uri, pretty, full))
-    monitor = xbmc.Monitor()
+    match = start.get("match_code") or ""
+    lines = ("1. Scan the code with your phone's camera.\n"
+             "2. Sign in to Silo there if asked, and approve.%s\n\n"
+             "No QR scanner? On your phone or computer open\n[B]%s[/B]\nand enter the code  [B]%s[/B]"
+             % ("\n    Your phone should show:  [B]%s[/B]" % match if match else "", uri, pretty))
+    win, qr_path = qrwindow.show("Sign in to Silo", full, lines)
     try:
         while time.time() < deadline:
-            prog.update(int(100 * (deadline - time.time()) / lifetime))
-            # Wait `interval` seconds, but react quickly to Cancel.
-            waited = 0.0
-            while waited < interval:
-                if prog.iscanceled() or monitor.abortRequested():
-                    client.device_cancel(start["device_code"])
-                    return False
-                monitor.waitForAbort(0.5)
-                waited += 0.5
+            left = int(deadline - time.time())
+            win.status.setLabel("Waiting for you to approve...   (code valid for %d:%02d)" % (left // 60, left % 60))
+            if not qrwindow.wait(win, interval):
+                client.device_cancel(start["device_code"])
+                return False
             try:
                 ans = client.device_poll(start["device_code"])
             except SiloError as exc:
@@ -133,12 +133,11 @@ def device_login(client):
             if ans.get("poll_after"):
                 interval = max(int(ans["poll_after"]), 1)
             if ans.get("opened"):
-                prog.update(int(100 * (deadline - time.time()) / lifetime),
-                            "Waiting for you to approve on the other device...\n\nCode [B]%s[/B]" % pretty)
+                win.status.setLabel("Opened on your phone: approve it there...")
         ku.error("The code expired. Please try again.")
         return False
     finally:
-        prog.close()
+        qrwindow.close(win, qr_path)
 
 
 def choose_profile(client, force=False):

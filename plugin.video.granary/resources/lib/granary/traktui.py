@@ -23,6 +23,11 @@ GREY = "FF8A8A8A"
 REQ_PROP = "granary.requests_status"
 
 
+def in_use():
+    """Trakt is set up in this build and switched on (Settings > Trakt > Use Trakt)."""
+    return trakt.configured() and ku.setting_bool("trakt_enabled", True)
+
+
 def tokens():
     return trakt.Tokens(os.path.join(ku.profile_dir(), "trakt.json"))
 
@@ -50,19 +55,18 @@ def sign_in():
     interval = max(int(start.get("interval") or 5), 1)
     lifetime = max(int(start.get("expires_in") or 600), 1)
     deadline = time.time() + lifetime
-    prog = xbmcgui.DialogProgress()
-    prog.create("Sign in to Trakt", "On your phone or computer, open:\n[B]%s[/B]\nand enter the code  [B]%s[/B]"
-                % (uri, code))
-    monitor = xbmc.Monitor()
+    from granary import qrwindow
+    lines = ("1. Scan the code with your phone's camera.\n"
+             "2. Sign in to Trakt there if asked, enter the code below and approve.\n\n"
+             "Code:  [B]%s[/B]\n\n"
+             "No QR scanner? On your phone or computer open\n[B]%s[/B]" % (code, uri))
+    win, qr_path = qrwindow.show("Sign in to Trakt", uri, lines)
     try:
         while time.time() < deadline:
-            prog.update(int(100 * (deadline - time.time()) / lifetime))
-            waited = 0.0
-            while waited < interval:
-                if prog.iscanceled() or monitor.abortRequested():
-                    return False
-                monitor.waitForAbort(0.5)
-                waited += 0.5
+            left = int(deadline - time.time())
+            win.status.setLabel("Waiting for you to approve...   (code valid for %d:%02d)" % (left // 60, left % 60))
+            if not qrwindow.wait(win, interval):
+                return False
             try:
                 status = tc.device_poll(start.get("device_code"))
             except trakt.TraktError as exc:
@@ -85,7 +89,7 @@ def sign_in():
         ku.error("The code expired. Please try again.")
         return False
     finally:
-        prog.close()
+        qrwindow.close(win, qr_path)
 
 
 def sign_out():
@@ -570,6 +574,11 @@ def _guard(ctx):
         router._finish(ctx, [items.folder_item(
             "Trakt isn't set up in this version of Granary yet", "trakt_info", "DefaultIconInfo.png",
             "A Granary update will add the Trakt sign-in.")], "files", category="Trakt")
+        return False
+    if not in_use():
+        router._finish(ctx, [items.folder_item(
+            "Trakt is switched off (Settings > Trakt > Use Trakt)", "settings", "DefaultIconInfo.png",
+            "Turn it on in Granary's settings to use your Trakt lists.")], "files", category="Trakt")
         return False
     if not tokens().signed_in:
         router._finish(ctx, [items.folder_item(

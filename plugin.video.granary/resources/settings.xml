@@ -291,6 +291,30 @@
                     </constraints>
                     <control type="list" format="string"/>
                 </setting>
+                <setting id="rating_show_rt" type="boolean" label="30346">
+                    <level>0</level>
+                    <default>true</default>
+                    <dependencies>
+                        <dependency type="enable"><condition operator="!is" setting="rt_scores">0</condition></dependency>
+                    </dependencies>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="rating_show_imdb" type="boolean" label="30347">
+                    <level>0</level>
+                    <default>false</default>
+                    <dependencies>
+                        <dependency type="enable"><condition operator="!is" setting="rt_scores">0</condition></dependency>
+                    </dependencies>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="rating_show_tmdb" type="boolean" label="30348">
+                    <level>0</level>
+                    <default>false</default>
+                    <dependencies>
+                        <dependency type="enable"><condition operator="!is" setting="rt_scores">0</condition></dependency>
+                    </dependencies>
+                    <control type="toggle"/>
+                </setting>
                 <setting id="debug_log" type="boolean" label="30309">
                     <level>2</level>
                     <default>false</default>
@@ -300,6 +324,11 @@
         </category>
         <category id="trakt" label="30600">
             <group id="1" label="30601">
+                <setting id="trakt_enabled" type="boolean" label="30619" help="30620">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
                 <setting id="trakt_user" type="string" label="30602" help="30606">
                     <level>0</level>
                     <default/>
@@ -312,23 +341,37 @@
                 <setting id="trakt_signin" type="action" label="30603" help="30604">
                     <level>0</level>
                     <data>RunPlugin(plugin://plugin.video.granary/?action=trakt_signin)</data>
+                    <dependencies>
+                        <dependency type="enable" setting="trakt_enabled">true</dependency>
+                    </dependencies>
                     <control type="button" format="action"><close>true</close></control>
                 </setting>
                 <setting id="trakt_signout" type="action" label="30605">
                     <level>0</level>
                     <data>RunPlugin(plugin://plugin.video.granary/?action=trakt_signout)</data>
+                    <dependencies>
+                        <dependency type="enable" setting="trakt_enabled">true</dependency>
+                    </dependencies>
                     <control type="button" format="action"><close>true</close></control>
                 </setting>
                 <setting id="trakt_scrobble" type="boolean" label="30610" help="30611">
                     <level>0</level>
                     <default>true</default>
+                    <dependencies>
+                        <dependency type="enable" setting="trakt_enabled">true</dependency>
+                    </dependencies>
                     <control type="toggle"/>
                 </setting>
                 <setting id="trakt_scrobble_notify" type="boolean" label="30612" help="30613">
                     <level>0</level>
                     <default>false</default>
                     <dependencies>
-                        <dependency type="enable" setting="trakt_scrobble">true</dependency>
+                        <dependency type="enable">
+                            <and>
+                                <condition setting="trakt_enabled">true</condition>
+                                <condition setting="trakt_scrobble">true</condition>
+                            </and>
+                        </dependency>
                     </dependencies>
                     <control type="toggle"/>
                 </setting>
@@ -340,6 +383,9 @@
                 <setting id="trakt_watched_mark" type="boolean" label="30607" help="30608">
                     <level>0</level>
                     <default>true</default>
+                    <dependencies>
+                        <dependency type="enable" setting="trakt_enabled">true</dependency>
+                    </dependencies>
                     <control type="toggle"/>
                 </setting>
                 <setting id="trakt_mark_style" type="integer" label="30614" help="30615">
@@ -353,7 +399,12 @@
                         </options>
                     </constraints>
                     <dependencies>
-                        <dependency type="enable" setting="trakt_watched_mark">true</dependency>
+                        <dependency type="enable">
+                            <and>
+                                <condition setting="trakt_enabled">true</condition>
+                                <condition setting="trakt_watched_mark">true</condition>
+                            </and>
+                        </dependency>
                     </dependencies>
                     <control type="list" format="string"/>
                 </setting>

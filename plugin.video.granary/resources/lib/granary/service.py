@@ -552,7 +552,7 @@ def library_upkeep(player, monitor):
     here, not while a list waits, and paused while something plays."""
     try:
         from granary import library, trakt, traktui
-        if not trakt.configured() or not traktui.tokens().signed_in:
+        if not traktui.in_use() or not traktui.tokens().signed_in:
             return
         client = ku.client()
         if not client.state.signed_in or not client.state.has_profile:

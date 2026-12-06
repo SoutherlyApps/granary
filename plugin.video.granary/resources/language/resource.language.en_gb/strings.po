@@ -563,11 +563,11 @@ msgid "Text: [Seen]"
 msgstr ""
 
 msgctxt "#30340"
-msgid "Rotten Tomatoes scores"
+msgid "Ratings"
 msgstr ""
 
 msgctxt "#30341"
-msgid "Critics and audience scores from your Silo server, in colour: critics red when fresh (60% or more), green when rotten; audience gold or grey. Shown only when the server's administrator has turned on Rotten Tomatoes as a rating source."
+msgid "Where to show the ratings switched on below, from your Silo server. Rotten Tomatoes in colour: critics red when fresh (60% or more), green when rotten; audience gold or grey. IMDb in yellow and TMDB in blue, out of 10. Rotten Tomatoes shows only when the server's administrator has turned it on as a rating source."
 msgstr ""
 
 msgctxt "#30342"
@@ -584,4 +584,24 @@ msgstr ""
 
 msgctxt "#30345"
 msgid "After the title and in the plot"
+msgstr ""
+
+msgctxt "#30619"
+msgid "Use Trakt"
+msgstr ""
+
+msgctxt "#30620"
+msgid "Off: no Trakt entry in Granary's main menu, no scrobbling and no watched marks. Your Trakt sign-in is kept for when you turn it back on."
+msgstr ""
+
+msgctxt "#30346"
+msgid "Rotten Tomatoes (critics, audience)"
+msgstr ""
+
+msgctxt "#30347"
+msgid "IMDb"
+msgstr ""
+
+msgctxt "#30348"
+msgid "TMDB"
 msgstr ""
