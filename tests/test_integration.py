@@ -1527,7 +1527,12 @@ class GranaryEndToEnd(unittest.TestCase):
         # The test server shows Rotten Tomatoes (Sample Film 87/92, Another Film 45/30).
         fresh, rotten, liked, disliked = "FFFA4B2A", "FF6DBE45", "FFF5B819", "FF9AA0A6"
         try:
+            # Untouched settings: all three sources show.
             xbmcaddon.SETTINGS["rt_scores"] = "1"
+            run("catalog", type="movie")
+            self.assertIn("92%[/COLOR] [COLOR FFF5C518]7.8[/COLOR] [COLOR FF01B4E4]7.3[/COLOR]",
+                          find("Sample Film")[1].getLabel())
+            xbmcaddon.SETTINGS.update(rating_show_imdb="false", rating_show_tmdb="false")
             run("catalog", type="movie")
             sample = find("Sample Film")[1]
             self.assertEqual(sample.getLabel(), "Sample Film (2020)  [LIGHT][COLOR %s]87%%[/COLOR] [COLOR %s]92%%[/COLOR]"
@@ -1604,6 +1609,27 @@ class GranaryEndToEnd(unittest.TestCase):
             xbmcaddon.SETTINGS["rt_scores"] = "0"
             for k in ("rating_show_rt", "rating_show_imdb", "rating_show_tmdb"):
                 xbmcaddon.SETTINGS.pop(k, None)
+
+    def test_58_settings_buttons_come_back_to_settings(self):
+        xbmc.CONDITIONS["Window.IsActive(addonsettings)"] = True
+        try:
+            # Switch profile from Settings > Server, cancelled: Settings opens again on Server.
+            del xbmc.BUILTINS[:]
+            answer(-1)
+            run("profile", back="0")
+            self.assertEqual(xbmc.BUILTINS[-1], "Addon.OpenSettings(plugin.video.granary)")
+            # A Trakt button: back on the Trakt section (the 4th).
+            del xbmc.BUILTINS[:]
+            answer(False)
+            run("trakt_signout", back="3")
+            self.assertEqual(xbmc.BUILTINS[-2:], ["Addon.OpenSettings(plugin.video.granary)", "SetFocus(-97)"])
+            # From the main menu (no back=): Settings doesn't open.
+            del xbmc.BUILTINS[:]
+            answer(-1)
+            run("profile")
+            self.assertNotIn("Addon.OpenSettings(plugin.video.granary)", xbmc.BUILTINS)
+        finally:
+            xbmc.CONDITIONS.pop("Window.IsActive(addonsettings)", None)
 
     def test_99_sign_out(self):
         answer(True)

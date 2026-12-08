@@ -185,3 +185,24 @@ def peek_pending():
         return json.loads(raw) if raw else None
     except ValueError:
         return None
+
+
+SETTINGS_WINDOW = "addonsettings"
+CATEGORY_BUTTONS = -100      # Kodi's settings dialog: category n is control -100 + n
+
+
+def reopen_settings(category=0):
+    """Open Granary's settings again on the same section, after an action
+    button there (which closes the settings while it runs, so the settings
+    dialog can't save stale values over what the action stored)."""
+    xbmc.executebuiltin("Addon.OpenSettings(%s)" % ADDON_ID)
+    monitor = xbmc.Monitor()
+    for _ in range(50):
+        if xbmc.getCondVisibility("Window.IsActive(%s)" % SETTINGS_WINDOW):
+            break
+        if monitor.waitForAbort(0.1):
+            return
+    else:
+        return
+    if category:
+        xbmc.executebuiltin("SetFocus(%d)" % (CATEGORY_BUTTONS + int(category)))

@@ -226,7 +226,7 @@ def ten_scores(item):
     have = source_scores(item)
     out = []
     for key, _, name, colour in TEN_SOURCES:
-        if key in have and ku.setting_bool("rating_show_" + key, False):
+        if key in have and ku.setting_bool("rating_show_" + key, True):
             out.append((name, colour, _tenth(have[key])))
     return out
 

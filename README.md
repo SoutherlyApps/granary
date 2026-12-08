@@ -119,7 +119,7 @@ Granary gives Kodi each title's resolution, HDR, video codec and audio format (f
 Films and series can show their ratings after the title (like CC), at the top of the plot, or both: *Settings > Interface > Ratings* (off, after the title (default), top of the plot, both), with a switch per source:
 
 - **Rotten Tomatoes** (on): critics and audience, `87% 92%`. Critics red when fresh (60% or more), green when rotten; audience gold when liked (60% or more), grey when not. The plot line labels them: `RT 87% · RT Audience 92%`.
-- **IMDb** (off) in yellow and **TMDB** (off) in blue, out of 10: `7.8`. Films, series and episodes have their own; a season shows the average of its episodes (the plot says so), as Silo rates episodes, not seasons. Kodi's own rating field gets them too (IMDb, else TMDB), so the skin's rating shows for seasons and episodes even with these off.
+- **IMDb** (on) in yellow and **TMDB** (on) in blue, out of 10: `7.8`. Films, series and episodes have their own; a season shows the average of its episodes (the plot says so), as Silo rates episodes, not seasons. Kodi's own rating field gets them too (IMDb, else TMDB), so the skin's rating shows for seasons and episodes even with these off.
 
 They're plain text, no rating sites' artwork, and come from your Silo server. IMDb and TMDB ratings are on Silo's titles when its metadata has them. Rotten Tomatoes is hidden until Silo's administrator turns that source on (*extra rating sources* `rt_critic,rt_audience`; the scores come from the library's NFO files, as Radarr and tinyMediaManager write them, or a metadata plugin). The Rotten Tomatoes scores also go into Kodi's own rating fields (`tomatometerallcritics`, `tomatometerallaudience`), so skins that show them with their own artwork can.
 
@@ -184,7 +184,7 @@ Leave room on the Shield: a 4K original can be 50 GB or more.
 
 | Section | Setting | Default |
 |---|---|---|
-| Server | Silo server address, Saved servers, Sign in, Switch profile, Sign out | |
+| Server | Silo server address, Saved servers, Sign in, Switch profile, Sign out (these buttons come back to Settings when done) | |
 | Server (expert) | Verify HTTPS certificates | on |
 | Playback | Edition: ask / last watched | ask when there's more than one |
 | | Version: ask / best quality | ask when there's more than one |
@@ -197,14 +197,15 @@ Leave room on the Shield: a 4K original can be 50 GB or more.
 | Playback → Device (advanced) | Allow server conversion | on |
 | | Device plays HDR10/HLG, Dolby Vision, AV1 | on, on, off |
 | Interface | Watchlist order, Favorites order | date added, newest first |
-| | Items per page (25/50/100), artwork size, quality flags, studio, CC mark, debug logging | 50, large, on, on, on, off |
-| | Ratings: off / after the title / top of the plot / both; Rotten Tomatoes, IMDb, TMDB | after the title; on, off, off |
+| | Items per page (25/50/100), artwork size, quality flags, studio, CC mark | 50, large, on, on, on |
+| | Ratings: off / after the title / top of the plot / both; Rotten Tomatoes, IMDb, TMDB | after the title; on, on, on |
 | Trakt | Use Trakt | on |
 | | Signed in as, Sign in to Trakt, Sign out of Trakt | |
 | | Scrobble what you watch to Trakt, Notify when scrobbling | on, off |
 | | Watched mark: green dot / tick / [Seen] | green dot |
 | | Tick titles watched on Trakt | on |
 | Main menu | Show or hide each main menu entry | all shown |
+| Help | Debug logging, Report a problem, Check for Granary updates, Turn off Kodi debug logging | off |
 
 ## Widgets for skins
 

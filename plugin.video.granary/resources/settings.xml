@@ -11,22 +11,22 @@
                 </setting>
                 <setting id="signin" type="action" label="30103">
                     <level>0</level>
-                    <data>RunPlugin(plugin://plugin.video.granary/?action=login)</data>
+                    <data>RunPlugin(plugin://plugin.video.granary/?action=login&amp;back=0)</data>
                     <control type="button" format="action"><close>true</close></control>
                 </setting>
                 <setting id="servers" type="action" label="30110" help="30111">
                     <level>0</level>
-                    <data>RunPlugin(plugin://plugin.video.granary/?action=server)</data>
+                    <data>RunPlugin(plugin://plugin.video.granary/?action=server&amp;back=0)</data>
                     <control type="button" format="action"><close>true</close></control>
                 </setting>
                 <setting id="switchprofile" type="action" label="30104">
                     <level>0</level>
-                    <data>RunPlugin(plugin://plugin.video.granary/?action=profile)</data>
+                    <data>RunPlugin(plugin://plugin.video.granary/?action=profile&amp;back=0)</data>
                     <control type="button" format="action"><close>true</close></control>
                 </setting>
                 <setting id="signout" type="action" label="30105">
                     <level>0</level>
-                    <data>RunPlugin(plugin://plugin.video.granary/?action=logout)</data>
+                    <data>RunPlugin(plugin://plugin.video.granary/?action=logout&amp;back=0)</data>
                     <control type="button" format="action"><close>true</close></control>
                 </setting>
                 <setting id="verify_ssl" type="boolean" label="30106" help="30107">
@@ -301,7 +301,7 @@
                 </setting>
                 <setting id="rating_show_imdb" type="boolean" label="30347">
                     <level>0</level>
-                    <default>false</default>
+                    <default>true</default>
                     <dependencies>
                         <dependency type="enable"><condition operator="!is" setting="rt_scores">0</condition></dependency>
                     </dependencies>
@@ -309,15 +309,10 @@
                 </setting>
                 <setting id="rating_show_tmdb" type="boolean" label="30348">
                     <level>0</level>
-                    <default>false</default>
+                    <default>true</default>
                     <dependencies>
                         <dependency type="enable"><condition operator="!is" setting="rt_scores">0</condition></dependency>
                     </dependencies>
-                    <control type="toggle"/>
-                </setting>
-                <setting id="debug_log" type="boolean" label="30309">
-                    <level>2</level>
-                    <default>false</default>
                     <control type="toggle"/>
                 </setting>
             </group>
@@ -340,7 +335,7 @@
                 </setting>
                 <setting id="trakt_signin" type="action" label="30603" help="30604">
                     <level>0</level>
-                    <data>RunPlugin(plugin://plugin.video.granary/?action=trakt_signin)</data>
+                    <data>RunPlugin(plugin://plugin.video.granary/?action=trakt_signin&amp;back=3)</data>
                     <dependencies>
                         <dependency type="enable" setting="trakt_enabled">true</dependency>
                     </dependencies>
@@ -348,7 +343,7 @@
                 </setting>
                 <setting id="trakt_signout" type="action" label="30605">
                     <level>0</level>
-                    <data>RunPlugin(plugin://plugin.video.granary/?action=trakt_signout)</data>
+                    <data>RunPlugin(plugin://plugin.video.granary/?action=trakt_signout&amp;back=3)</data>
                     <dependencies>
                         <dependency type="enable" setting="trakt_enabled">true</dependency>
                     </dependencies>
@@ -501,19 +496,24 @@
         </category>
         <category id="help" label="30400">
             <group id="1" label="30400">
+                <setting id="debug_log" type="boolean" label="30309">
+                    <level>0</level>
+                    <default>false</default>
+                    <control type="toggle"/>
+                </setting>
                 <setting id="report" type="action" label="30401" help="30402">
                     <level>0</level>
-                    <data>RunPlugin(plugin://plugin.video.granary/?action=report)</data>
+                    <data>RunPlugin(plugin://plugin.video.granary/?action=report&amp;back=5)</data>
                     <control type="button" format="action"><close>true</close></control>
                 </setting>
                 <setting id="check_updates" type="action" label="30409" help="30410">
                     <level>0</level>
-                    <data>RunPlugin(plugin://plugin.video.granary/?action=check_updates)</data>
+                    <data>RunPlugin(plugin://plugin.video.granary/?action=check_updates&amp;back=5)</data>
                     <control type="button" format="action"><close>true</close></control>
                 </setting>
                 <setting id="debug_off" type="action" label="30406" help="30407">
                     <level>0</level>
-                    <data>RunPlugin(plugin://plugin.video.granary/?action=debug_off)</data>
+                    <data>RunPlugin(plugin://plugin.video.granary/?action=debug_off&amp;back=5)</data>
                     <control type="button" format="action"><close>true</close></control>
                 </setting>
                 <setting id="debug_off_wanted" type="boolean" label="30408">

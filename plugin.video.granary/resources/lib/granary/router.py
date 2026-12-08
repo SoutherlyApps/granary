@@ -654,43 +654,12 @@ def run(argv):
                   "check_updates", "calendar_filter", "download", "download_delete", "server",
                   "menu_hide", "menu_restore") + TRAKT_DIALOGS:
         _end_if_listing(ctx)
-        if action in TRAKT_DIALOGS:
-            return trakt_dialog(ctx, action)
-        if action == "report":
-            from granary import report
-            report.run()
-        elif action == "check_updates":
-            xbmc.executebuiltin("UpdateAddonRepos")
-            ku.notify("Checking for Granary updates... Kodi installs a new version by itself.")
-        elif action == "debug_off":
-            from granary import report
-            report.turn_off_debug()
-        elif action == "sort":
-            choose_sort(ctx)
-        elif action == "menu_hide":
-            menu_hide(ctx.p("key"))
-        elif action == "menu_restore":
-            menu_restore()
-        elif action == "server":
-            from granary import servers
-            servers.choose()
-        elif action == "calendar_filter":
-            choose_calendar_filter()
-        elif action == "download":
-            from granary import downloads
-            downloads.add(ctx.client, ctx.p("id"))
-        elif action == "download_delete":
-            from granary import downloads
-            downloads.delete(ctx.client, ctx.p("id"))
-            xbmc.executebuiltin("Container.Refresh")
-        elif action == "login":
-            signin.login()
-        elif action == "logout":
-            signin.logout()
-        elif action == "profile":
-            signin.switch_profile()
-        else:
-            ku.addon().openSettings()
+        try:
+            dialog_action(ctx, action)
+        finally:
+            back = ctx.p("back")
+            if back is not None and back.isdigit():
+                ku.reopen_settings(int(back))     # started from a Settings button: back there
         return
 
     try:
@@ -721,6 +690,47 @@ def run(argv):
             xbmcplugin.setResolvedUrl(ctx.handle, False, xbmcgui.ListItem(offscreen=True))
         elif ctx.handle >= 0 and action not in NO_LISTING:
             xbmcplugin.endOfDirectory(ctx.handle, succeeded=False)
+
+
+def dialog_action(ctx, action):
+    """The menu entries and Settings buttons that open dialogs."""
+    if action in TRAKT_DIALOGS:
+        return trakt_dialog(ctx, action)
+    if action == "report":
+        from granary import report
+        report.run()
+    elif action == "check_updates":
+        xbmc.executebuiltin("UpdateAddonRepos")
+        ku.notify("Checking for Granary updates... Kodi installs a new version by itself.")
+    elif action == "debug_off":
+        from granary import report
+        report.turn_off_debug()
+    elif action == "sort":
+        choose_sort(ctx)
+    elif action == "menu_hide":
+        menu_hide(ctx.p("key"))
+    elif action == "menu_restore":
+        menu_restore()
+    elif action == "server":
+        from granary import servers
+        servers.choose()
+    elif action == "calendar_filter":
+        choose_calendar_filter()
+    elif action == "download":
+        from granary import downloads
+        downloads.add(ctx.client, ctx.p("id"))
+    elif action == "download_delete":
+        from granary import downloads
+        downloads.delete(ctx.client, ctx.p("id"))
+        xbmc.executebuiltin("Container.Refresh")
+    elif action == "login":
+        signin.login()
+    elif action == "logout":
+        signin.logout()
+    elif action == "profile":
+        signin.switch_profile()
+    else:
+        ku.addon().openSettings()
 
 
 def _end_if_listing(ctx):
