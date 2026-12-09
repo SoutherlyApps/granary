@@ -31,7 +31,7 @@ Per report: about 3 storage writes and 2 expiry changes (Blob "advanced operatio
 
 ## Configuration (Vercel → Project → Settings → Environment Variables)
 
-- `GITHUB_REPO`: `andrewf13/granary`
+- `GITHUB_REPO`: `SoutherlyApps/granary`
 - `GITHUB_TOKEN`: a fine-grained GitHub token limited to that one repository, with **Issues: Read and write**. Redeploy after setting it.
 - `BLOB_READ_WRITE_TOKEN`: added automatically by the connected Blob store
 - `PUBLIC_BASE_URL` (optional): use a custom domain in the QR links

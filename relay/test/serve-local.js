@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 
 process.env.STORE_DIR = process.env.STORE_DIR || fs.mkdtempSync(path.join(os.tmpdir(), "granary-relay-"));
-process.env.GITHUB_REPO = process.env.GITHUB_REPO || "andrewf13/granary";
+process.env.GITHUB_REPO = process.env.GITHUB_REPO || "SoutherlyApps/granary";
 process.env.GITHUB_TOKEN = process.env.GITHUB_TOKEN || "test-token";
 fs.mkdirSync(process.env.STORE_DIR, { recursive: true });
 const { start, fakeGitHub } = await import("./devserver.js");

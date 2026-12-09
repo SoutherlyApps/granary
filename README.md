@@ -6,7 +6,7 @@ It talks to Silo's own `/api/v2` API, the same one the official Android, Apple a
 
 - Add-on id: `plugin.video.granary`. Name in Kodi: **Granary for Silo**. Searching the add-on browser for "Silo" finds it.
 - Works on Kodi 20 and later (Kodi 22 recommended). In daily use on an NVIDIA Shield (2019).
-- Status: in use with friends and family. New users: the [getting started guide](https://andrewf13.github.io/granary/getting-started.html) covers install, sign-in and the basics. Found a problem? Use **Report a problem** inside Granary (see below).
+- Status: in use with friends and family. New users: the [getting started guide](https://southerlyapps.github.io/granary/getting-started.html) covers install, sign-in and the basics. Found a problem? Use **Report a problem** inside Granary (see below).
 
 ![Main menu](docs/kodi-main-menu.png)
 
@@ -14,11 +14,11 @@ It talks to Silo's own `/api/v2` API, the same one the official Android, Apple a
 
 Install from the Granary repository, and Kodi keeps Granary up to date by itself:
 
-(Prefer a plain zip? Every version is attached to the [Releases](https://github.com/andrewf13/granary/releases) page. Zip installs don't update automatically, though.)
+(Prefer a plain zip? Every version is attached to the [Releases](https://github.com/SoutherlyApps/granary/releases) page. Zip installs don't update automatically, though.)
 
 1. **Settings → System → Add-ons**: turn on **Unknown sources** (and confirm the warning).
-2. **Settings → File manager → Add source**: select *&lt;None&gt;*, type `https://andrewf13.github.io/granary/`, name it `granary`, OK.
-3. **Settings → Add-ons → Install from zip file → granary → `repository.granary-1.0.0.zip`**. This small add-on only tells Kodi where Granary's updates are, so it has its own version number (1.0.0); it installs the latest Granary in the next step.
+2. **Settings → File manager → Add source**: select *&lt;None&gt;*, type `https://southerlyapps.github.io/granary/`, name it `granary`, OK.
+3. **Settings → Add-ons → Install from zip file → granary → `repository.granary-1.0.1.zip`**. This small add-on only tells Kodi where Granary's updates are, so it has its own version number (1.0.1); it installs the latest Granary in the next step.
 4. **Install from repository → Granary repository → Video add-ons → Granary for Silo → Install**.
 5. Open it from **Add-ons → Video add-ons → Granary for Silo**.
 
@@ -272,7 +272,7 @@ tools/make_art.py            draws the icon and fanart
 
 See [tests/README.md](tests/README.md) for running the tests and [CONTEXT.md](CONTEXT.md) for design notes.
 
-Privacy: [andrewf13.github.io/granary/privacy.html](https://andrewf13.github.io/granary/privacy.html).
+Privacy: [southerlyapps.github.io/granary/privacy.html](https://southerlyapps.github.io/granary/privacy.html).
 
 Licence: [MIT](LICENSE). The QR code encoder (`qrcodegen.py`) is Project Nayuki's, also MIT, with its own notice.
 

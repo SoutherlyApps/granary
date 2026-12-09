@@ -43,7 +43,7 @@ jobs:
           latest = re.split(r"\s(?=\d+\.\d+\.\d+ - )", news.group(1).strip())[0] if news else ""
           open("notes.md", "w").write(f"""{latest}
 
-          **Install with automatic updates:** add `https://andrewf13.github.io/granary/` as a source in Kodi and follow the steps on that page.
+          **Install with automatic updates:** add `https://southerlyapps.github.io/granary/` as a source in Kodi and follow the steps on that page.
 
           **Or install this version directly:** `plugin.video.granary-${{ steps.v.outputs.plugin }}.zip` via *Settings → Add-ons → Install from zip file* (no automatic updates).
           `repository.granary-${{ steps.v.outputs.repo }}.zip` is the repository add-on for automatic updates.

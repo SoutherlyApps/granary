@@ -2,7 +2,7 @@
 
     python3 tools/build_repo.py
 
-Friends add https://andrewf13.github.io/granary/ as a file source in Kodi,
+Friends add https://southerlyapps.github.io/granary/ as a file source in Kodi,
 install repository.granary-<v>.zip from it, then install Granary from that
 repository. Kodi then updates Granary whenever a newer version is listed here.
 
@@ -25,7 +25,7 @@ import zipfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOCS = os.path.join(ROOT, "docs")
 REPO = os.path.join(DOCS, "repo")
-BASE_URL = "https://andrewf13.github.io/granary"
+BASE_URL = "https://southerlyapps.github.io/granary"
 ADDONS = ["plugin.video.granary", "repository.granary"]
 SKIP_DIRS = {"__pycache__", ".pytest_cache"}
 SKIP_EXT = {".pyc", ".pyo"}
@@ -104,7 +104,7 @@ def main():
 </ol>
 <p>Kodi then keeps Granary up to date by itself.</p>
 <p><a href="%(repo_zip)s">%(repo_zip)s</a></p>
-<p><a href="https://github.com/andrewf13/granary">Source and issues on GitHub</a></p>
+<p><a href="https://github.com/SoutherlyApps/granary">Source and issues on GitHub</a></p>
 <p>Granary for Silo uses Trakt but is not endorsed or certified by Trakt. <a href="privacy.html">Privacy</a></p>
 </body></html>
 """ % {"plugin": versions["plugin.video.granary"], "base": BASE_URL, "repo_zip": repo_zip})

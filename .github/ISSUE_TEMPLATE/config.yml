@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
   - name: Report a problem from Kodi (recommended)
-    url: https://github.com/andrewf13/granary#report-a-problem
+    url: https://github.com/SoutherlyApps/granary#report-a-problem
     about: In Granary, choose "Report a problem". It attaches a cleaned log and shows a QR code to describe the problem on your phone.

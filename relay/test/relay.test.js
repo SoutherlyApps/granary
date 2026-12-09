@@ -6,7 +6,7 @@ import path from "node:path";
 import zlib from "node:zlib";
 
 process.env.STORE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "granary-relay-"));
-process.env.GITHUB_REPO = "andrewf13/granary";
+process.env.GITHUB_REPO = "SoutherlyApps/granary";
 process.env.GITHUB_TOKEN = "test-token";
 
 const { start, fakeGitHub } = await import("./devserver.js");
@@ -85,7 +85,7 @@ test("upload, form, required description, issue, status, log", async () => {
   assert.match(issue.body, /by \*\*Sam\*\*/);
 
   st = await (await fetch(up.status_url)).json();
-  assert.deepEqual(st, { status: "submitted", issue_number: 1, issue_url: "https://github.com/andrewf13/granary/issues/1" });
+  assert.deepEqual(st, { status: "submitted", issue_number: 1, issue_url: "https://github.com/SoutherlyApps/granary/issues/1" });
 
   // Submitting again doesn't make a second issue.
   await submit({ id: up.id, title: "again again", description: desc });
