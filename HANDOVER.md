@@ -1,0 +1,146 @@
+# Granary: handover
+
+Read this first in a new session. It covers what Granary is, how to test and release it, the outside services it depends on, the owner's conventions, and what's still open. Last updated 2026-12-10, at **Granary 1.5.7** and **repository add-on 1.0.1**.
+
+## What it is
+
+**Granary for Silo** (`plugin.video.granary`) is a Kodi video add-on for the [Silo](https://siloserver.org) media server. Silo has no Kodi client of its own, and JellyCon (via Silo's Jellyfin layer) has no Watchlist and no edition/version choice; that's why Granary exists. It talks to Silo's native `/api/v2`. It's written from scratch: no Silo code is copied, because the Silo clients are AGPL and "Silo" is a trademark.
+
+- **Repo:** `SoutherlyApps/granary`, moved from `andrewf13/granary` on 2026-12-09. MIT, copyright SoutherlyApps.
+- **Install site (GitHub Pages, from `docs/`):** https://southerlyapps.github.io/granary/
+  - Getting-started guide: `getting-started.html`
+  - Privacy page: `privacy.html` (needed for Trakt's Production approval)
+- **Owner's devices:**
+  - NVIDIA Shield with Kodi 21.2, the main device.
+  - Windows 11 with Kodi 22 RC from the Microsoft Store, which works too.
+- **Users:** the owner, about to be friends and family (the planned "2.0.0 friends release").
+
+## Layout
+
+```
+plugin.video.granary/            the add-on (what ships in the zip)
+  addon.xml                      version + <news> (release notes, newest first)
+  resources/settings.xml         categories: Server, Playback, Interface, Trakt, Main menu, Help
+  resources/language/.../strings.po
+  resources/lib/granary/
+    api.py          Silo client (login, refresh, catalog, playback, requests ...)
+    router.py       menus and actions; dialog actions; Settings "back=" reopen
+    items.py        Silo item -> Kodi ListItem (labels, CC/Trakt/ratings marks, art, flags)
+    player.py       play flow: edition -> version -> tracks -> resume -> start; scrobble info
+    playback.py     start request / plan handling (no Kodi imports)
+    service.py      background: progress/stop, buffering log, lost-connection Recovery,
+                    credits = watched, scrobbling hooks, library index upkeep
+    signin.py       Silo sign-in (QR device code or password), profiles + PIN
+    servers.py      saved servers + speed compare
+    skipper.py      Skip intro/credits buttons, Up Next
+    downloads.py    offline downloads
+    agenda.py       Calendar
+    trakt.py        Trakt client (device code, refresh, lists, paging) - no Kodi imports
+    trakt_app.py    Trakt Production CLIENT_ID (CLIENT_SECRET empty: PKCE-style app)
+    traktui.py      Trakt menu, grey/white matching, sorting, Request on Silo, sign-in screen
+    traktwatched.py Trakt watched history -> the watched mark after titles
+    scrobble.py     scrobbling queue; failed stops saved and retried
+    library.py      Silo library index (Trakt matching) + Silo search fallback
+    qr.py, qrcodegen.py (Project Nayuki, MIT), qrwindow.py   QR codes drawn on device
+    report.py, logclean.py, cdn.py   Report a problem, log cleaning, stream source logging
+repository.granary/              the Kodi repository add-on (update URLs -> southerlyapps.github.io)
+docs/                            GitHub Pages: index.html (generated), getting-started.html,
+                                 privacy.html, repo/ (generated: addons.xml + zips)
+relay/                           Vercel service behind Report a problem (Node 22)
+tools/build_repo.py              builds docs/ (zips, addons.xml, index.html)
+tools/silo-test-server.sh        throwaway Silo server with sample media
+tools/make_art.py                icon, fanart, menu icons (`make_art.py trakt` = one icon)
+tests/                           unit + end-to-end tests (see Testing)
+CONTEXT.md                       older design notes; see "Still true" below
+```
+
+**`CONTEXT.md`: still true:** the API decisions and gotchas (editions/versions, direct-play claims, audio and subtitles applied in Kodi, state in `state.json`, sort and filter quirks).
+**Out of date:**
+- the status line (it says v1.1.0);
+- "private use" (Granary is MIT and public now);
+- "on playback end it reports position = duration". The service now only does that at a real end: inside the end credits, or for a stop there. An early end is treated as a lost connection.
+
+## Release
+
+1. Bump `version` in `plugin.video.granary/addon.xml`, and prepend a line to `<news>` in the style `1.5.8 - What changed, in user terms. 1.5.7 - ...`.
+2. Run `python3 tools/build_repo.py`. It rebuilds `docs/` and must be committed with the release.
+3. Commit with the trailers below, and push `main`.
+4. The **Release** workflow runs when `addon.xml` changes and publishes a GitHub release with zips. **Pages** redeploys `docs/`. If the Release job fails with a GitHub HTTP 500, re-run the failed jobs.
+
+**Version scheme:** patch for fixes (1.5.x); minor for a new feature area (1.3 was Trakt scrobbling, 1.4 ratings, 1.5 QR sign-in). The owner asked for minor bumps on new features. The repository add-on has its own version (now 1.0.1); bump it only when its URLs change.
+
+**Commit trailers (always):**
+```
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: <the current session's link>
+```
+Never put model identifiers anywhere else: not in code, docs or release notes.
+
+## Testing
+
+- **Silo test server:** `sudo tools/silo-test-server.sh`. It builds and starts Silo on `localhost:8080` with sample media, user `tester` / `Granary-Test-2026!`, a non-admin `friend` account, downloads enabled, and Rotten Tomatoes switched on.
+  - Fixture ratings: Sample Film is RT 87/92, IMDb 7.8, TMDB 7.25; Another Film is RT 45/30, IMDb 5.1, TMDB 4.95. Sample Show is IMDb 8.4, with its episodes rated.
+  - It often dies between turns; start it again. `... stop` shuts it down.
+- **End-to-end tests (46):**
+  ```
+  SILO_URL=http://localhost:8080 SILO_USER=tester SILO_PASS='Granary-Test-2026!' python3 -m unittest tests/test_integration.py
+  ```
+  They use stand-in Kodi modules (`tests/kodistub`). Trakt tests use `tests/fake_trakt.py` (set `GRANARY_TRAKT_API`, `GRANARY_TRAKT_CLIENT_ID`, `GRANARY_TRAKT_CLIENT_SECRET`).
+- **Unit tests:** `test_playback` (1 skipped without the silo-server source), `test_logclean`, `test_report`, `test_cdn`, `test_trakt`, `test_service`, `test_scrobble`, `test_qr`. Each runs as `python3 -m unittest tests/<name>.py`. `test_qr` decodes codes when `opencv-python-headless` is installed.
+- **Relay tests:** `cd relay && npm install && npm test` (6 tests, fake GitHub, no network).
+- **Real Kodi checks** were done in a headless Kodi 20 under `xvfb-run`, driven over JSON-RPC, with screenshots. That setup lived in a session scratchpad and is **not** in the repo. Without an audio device Kodi's clock runs freely, so playback-stall tests need a PulseAudio null sink. A small throttling relay that cuts the stream reproduced the lost-connection case.
+
+## Outside services
+
+**Trakt** (Production app, approved): the Client ID is in `trakt_app.py`, with no secret. Notes:
+- **API host:** `api.trakt.tv`. The owner's cloud environment allows it; trakt.tv and auth.trakt.tv are blocked.
+- **Required notice:** "Granary for Silo uses Trakt but is not endorsed or certified by Trakt." It must stay on the install page, the README, the getting-started guide and the Use Trakt help text.
+- **Sign-in** is device code. Sign-ins record the `client_id` that issued them; one from another app is cleared, with a message to sign in again.
+- **Paging:** Trakt pages watched history and collections at 100 items. Use `get_all` (`limit` 250 is the maximum).
+- **QR sign-in:** Trakt's activation page does **not** read `?code=`, so the code is typed on the phone. Silo's page does fill it in.
+- **The Trakt add-on (script.trakt)** also scrobbles, through its `scrobble_movie` and `scrobble_episode` settings. Granary warns once, so plays aren't counted twice.
+
+**Report a problem relay** (Vercel project `granary-report`, team `andrewf13s-projects`): served at https://granary-report.vercel.app. Its environment variables:
+- `GITHUB_REPO` = `SoutherlyApps/granary`.
+- `GITHUB_TOKEN`: a fine-grained token, resource owner SoutherlyApps, repo granary, Issues read/write. Replaced after the move; issue #7 was the test report.
+- `BLOB_READ_WRITE_TOKEN`, from the Blob store.
+
+It deploys from GitHub `main`. Vercel's **Redeploy** button re-runs the *same* commit; to ship new code, deploy the latest commit. The phone page is dark by default ("Light page" switch, no scripts).
+
+**GitHub Pages** serves `docs/` from `main`. The old `andrewf13.github.io/granary` site does not redirect.
+
+**Silo API contract** (for new features): the silo-server repo's `docs/*-api.md` and `contracts/api/v2/openapi.json`. Useful facts:
+- **Ratings:** cards carry `rating_imdb` / `rating_tmdb`, and `rating_rt_*` only when the admin enables `catalog.extra_rating_sources`. Episodes carry a `ratings` list (0-100); seasons have none, so Granary shows the episodes' average.
+- **IDs:** there's no lookup by outside id. Granary indexes the whole catalog (the owner's library is over 40,000 titles, built in the background) and falls back to Silo's search.
+- **Requests** (`/requests/*`) are switched off on the owner's server.
+- **Credits:** Silo marks a title watched when it stops inside the stored credits.
+
+## Owner's conventions
+
+- **Privacy:** never ask for or paste secrets in chat. Credentials go in through the owner (GitHub web editor, Vercel settings). Never use the owner's e-mail outside.
+- **Git:** no force-pushes or history rewrites. Don't open PRs unless asked.
+- **GitHub comments** end with `---` and `_Generated by [Claude Code](https://claude.ai/code)_`.
+- **Logs** sent to GitHub are cleaned of personal details (`logclean.py`); keep it that way.
+- **Writing:** plain, user-facing wording in UI text and release notes; Australian/British spelling in prose.
+- **Checking:** test before releasing; check UI in a real Kodi or a browser where possible, and say plainly what wasn't tested.
+
+## Open items
+
+1. **Check Pages after the move:** https://southerlyapps.github.io/granary/ and `/repo/addons.xml` should load. If not, go to Settings → Pages → main, /docs. Also check that releases 1.5.6 and 1.5.7 exist.
+2. **Owner's Kodi installs** still point at the old update site. Edit the `granary` file source to `https://southerlyapps.github.io/granary/`, then install `repository.granary-1.0.1.zip` once.
+3. **Vercel → granary-report → Settings → Git** should say `SoutherlyApps/granary`, so pushes deploy by themselves.
+4. **Trakt Production app page:** update the links (repo, privacy URL, notice URL) to the SoutherlyApps addresses.
+5. **Close issue #7** (the test report after the move).
+6. **Cable test on the Shield:** pull the network mid-film. Expect the corner "Connection to Silo lost - reconnecting" bar, then the film carrying on. The 1.2.22 recovery (no Kodi freeze) has only been checked in a desktop Kodi.
+7. **Then tag 2.0.0**, the friends release.
+
+## Parked ideas
+
+- **Rotten Tomatoes via MDBList:** each user would need their own free key. Not built: mdblist.com was blocked here, so its API couldn't be read or tested.
+- **Changing Trakt from Granary:** add to or remove from the watchlist, ratings.
+- **Request on Silo:** built; it appears once a server enables requests.
+- **From the README's "Not included" list:**
+  - whole-season download;
+  - trickplay thumbnails;
+  - multi-part films (CD1/CD2);
+  - Silo watchlist titles that aren't in the library.
