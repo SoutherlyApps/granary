@@ -15,6 +15,15 @@ Status: see `HANDOVER.md` for the current version and open items. In use on an N
 - **State** (tokens, profile, device id) lives in `addon_data/plugin.video.granary/state.json`, not in settings. The plugin and service share it. A 401 re-reads the file before refreshing, in case the other process already refreshed.
 - **Progress:** the service posts `/playback/{id}/progress` every 10 s and on pause, resume and seek, with a rising sequence number. It ends with `DELETE /playback/{id}` (`stop_id` UUID). At a real end (inside the end credits, or a stop there) it reports position = duration, so Silo marks the item watched; an early end is treated as a lost connection. Silo closes a session left paused too long (`paused_timeout_v1`): pressing play starts the same file again in a new session. A session Silo no longer knows (404 on progress) is still followed, and its end is sent through `/sync/progress`.
 
+- **Parental controls (1.6.0) use Silo's own profile limits** (`parental.py`).
+  - **The limits:** `max_content_rating`, plus `max_advisory_age` and `require_advisory_age` when `GET /profiles` reports `*_supported`. Silo applies them everywhere (browse, search, detail, home sections, progress, recommendations, other apps), so Granary never filters lists itself.
+  - **Who can change them:** only the household manager, which is the primary profile, with its `X-Profile-Token` when it has a PIN. `PATCH /profiles/{id}` is therefore sent with the primary's headers (`acting=`), whichever profile is current. This works for non-admin accounts; a limited profile changing its own limits gets a 403.
+  - **Valid ratings only:** Silo stores any rating string (it accepted "XYZ"), so Granary offers only ratings Silo recognises. Silo compares minimum ages across rating systems (`internal/access/rating.go`), so a PG-13 limit also admits TV-14 and 12A.
+  - **Unrated titles:** under a ceiling they are hidden unless the server's admin sets `access.unrated_content` to `allow` (the default is `hide`).
+  - **The parental PIN** is Granary's, per device, kept in `parental.json` as a PBKDF2-SHA256 hash. Five wrong tries pause it for 5 minutes. It's asked before opening a profile without limits (a profile with its own Silo PIN asks that instead), before sign in, sign out and switching servers, and before changing the parental settings.
+  - **Start-up profile:** with a PIN set, the service can switch back to a chosen limited profile (one without a Silo PIN) when Kodi starts.
+  - **What it can't stop:** Kodi's own Settings page can't be locked by an add-on. Someone could still type a new server address there, or clear Granary's data. Kodi's master lock covers that.
+
 ## Gotchas
 
 - **Silo API quirks found in testing:**

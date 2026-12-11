@@ -1644,6 +1644,61 @@ class GranaryEndToEnd(unittest.TestCase):
         finally:
             xbmc.CONDITIONS.pop("Window.IsActive(addonsettings)", None)
 
+    def test_60_parental_controls(self):
+        from granary import parental
+        prim = self.profile
+        kid = admin_call("POST", "/profiles", {"name": "Kids", "is_child": True}, token=self.token, profile=prim)["id"]
+        try:
+            names = [p["name"] for p in admin_call("GET", "/profiles", token=self.token)["items"]]
+            k, m = names.index("Kids"), names.index(next(n for n in names if n != "Kids"))
+            # 1. Limits, sent as the main profile: Silo then hides the unrated sample titles.
+            answer(k, 4, 0)                                  # Kids, "Up to 13", no advisory limit
+            run("parental_limits")
+            p = [x for x in admin_call("GET", "/profiles", token=self.token)["items"] if x["id"] == kid][0]
+            self.assertEqual((p["max_content_rating"], p["max_advisory_age"]), ("PG-13", None))
+            def ids(profile):
+                return sorted(i["content_id"] for i in
+                              admin_call("GET", "/catalog?limit=50", token=self.token, profile=profile)["items"])
+            self.assertIn("series-tvdb-900003", ids(prim))
+            self.assertEqual(ids(kid), [i for i in ids(prim) if i != "series-tvdb-900003"])  # unrated show hidden
+            # 2. A parental PIN: Kids opens freely, the full profile needs the PIN.
+            answer("4826", "4826")
+            run("parental_pin")
+            self.assertTrue(parental.pin_set())
+            answer(k)
+            run("profile")
+            self.assertEqual(ku.state().get("profile_id"), kid)
+            run("catalog", type="series")
+            self.assertEqual(labels(), [])                    # Silo hides it in Granary too
+            answer("4826", k, 3, 0)                           # PG: with the PIN set, it's asked first
+            run("parental_limits")
+            self.assertEqual(ids(kid), [])                    # the PG-13 films are hidden now
+            answer("0000")
+            run("parental_limits")
+            self.assertEqual([kind for kind, _ in xbmcgui.SHOWN], ["input"])   # wrong PIN: nothing more
+            answer(m, "0000")
+            run("profile")
+            self.assertEqual(ku.state().get("profile_id"), kid)
+            answer("0000")
+            run("logout")
+            self.assertTrue(ku.state().signed_in)             # sign out is guarded too
+            # 3. Back to Kids when Kodi starts.
+            answer("4826", 1)
+            run("parental_home")
+            answer(m, "4826")
+            run("profile")
+            self.assertEqual(ku.state().get("profile_id"), prim)
+            self.assertTrue(parental.apply_home())
+            self.assertEqual(ku.state().get("profile_id"), kid)
+            answer(m, "4826")
+            run("profile")
+            self.assertEqual(ku.state().get("profile_id"), prim)
+        finally:
+            parental.clear_pin()
+            parental.set_home(None)
+            ku.state().update(profile_id=prim)
+            admin_call("DELETE", "/profiles/" + kid, token=self.token, profile=prim)
+
     def test_99_sign_out(self):
         answer(True)
         run("logout")

@@ -605,3 +605,31 @@ msgstr ""
 msgctxt "#30348"
 msgid "TMDB"
 msgstr ""
+
+msgctxt "#30700"
+msgid "Parental controls"
+msgstr ""
+
+msgctxt "#30701"
+msgid "Profile limits"
+msgstr ""
+
+msgctxt "#30702"
+msgid "Choose the highest rating a profile may see (and, if your Silo server has them, an age limit from advice services like Common Sense Media). Silo hides everything above it everywhere: lists, search, home and Continue Watching, in Granary and in other Silo apps. Titles with no rating (NR) are hidden too, unless your server's administrator allows them. Needs the account's main profile (and its Silo PIN, if it has one)."
+msgstr ""
+
+msgctxt "#30703"
+msgid "Parental PIN"
+msgstr ""
+
+msgctxt "#30704"
+msgid "A PIN for Granary on this device. With it set, opening a profile without limits asks for it (a profile with its own Silo PIN asks for that instead), as do signing in or out, switching servers and these settings. Off until you set one."
+msgstr ""
+
+msgctxt "#30705"
+msgid "Profile when Kodi starts"
+msgstr ""
+
+msgctxt "#30706"
+msgid "With a parental PIN set, Granary goes back to this limited profile every time Kodi starts, so a grown-up's profile isn't left open."
+msgstr ""

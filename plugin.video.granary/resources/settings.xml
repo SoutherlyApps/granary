@@ -494,6 +494,25 @@
                 </setting>
             </group>
         </category>
+        <category id="parental" label="30700">
+            <group id="1" label="30700">
+                <setting id="parental_limits" type="action" label="30701" help="30702">
+                    <level>0</level>
+                    <data>RunPlugin(plugin://plugin.video.granary/?action=parental_limits&amp;back=5)</data>
+                    <control type="button" format="action"><close>true</close></control>
+                </setting>
+                <setting id="parental_pin" type="action" label="30703" help="30704">
+                    <level>0</level>
+                    <data>RunPlugin(plugin://plugin.video.granary/?action=parental_pin&amp;back=5)</data>
+                    <control type="button" format="action"><close>true</close></control>
+                </setting>
+                <setting id="parental_home" type="action" label="30705" help="30706">
+                    <level>0</level>
+                    <data>RunPlugin(plugin://plugin.video.granary/?action=parental_home&amp;back=5)</data>
+                    <control type="button" format="action"><close>true</close></control>
+                </setting>
+            </group>
+        </category>
         <category id="help" label="30400">
             <group id="1" label="30400">
                 <setting id="debug_log" type="boolean" label="30309">
@@ -503,17 +522,17 @@
                 </setting>
                 <setting id="report" type="action" label="30401" help="30402">
                     <level>0</level>
-                    <data>RunPlugin(plugin://plugin.video.granary/?action=report&amp;back=5)</data>
+                    <data>RunPlugin(plugin://plugin.video.granary/?action=report&amp;back=6)</data>
                     <control type="button" format="action"><close>true</close></control>
                 </setting>
                 <setting id="check_updates" type="action" label="30409" help="30410">
                     <level>0</level>
-                    <data>RunPlugin(plugin://plugin.video.granary/?action=check_updates&amp;back=5)</data>
+                    <data>RunPlugin(plugin://plugin.video.granary/?action=check_updates&amp;back=6)</data>
                     <control type="button" format="action"><close>true</close></control>
                 </setting>
                 <setting id="debug_off" type="action" label="30406" help="30407">
                     <level>0</level>
-                    <data>RunPlugin(plugin://plugin.video.granary/?action=debug_off&amp;back=5)</data>
+                    <data>RunPlugin(plugin://plugin.video.granary/?action=debug_off&amp;back=6)</data>
                     <control type="button" format="action"><close>true</close></control>
                 </setting>
                 <setting id="debug_off_wanted" type="boolean" label="30408">
