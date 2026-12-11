@@ -172,6 +172,20 @@ def _download(url, path, timeout=20):
         fh.write(resp.read())
 
 
+def ready_label(label, tries=10, wait_ms=300):
+    """An info label Kodi works out in the background (System.OSVersionInfo
+    on Android): until it's ready Kodi answers "Busy". Ask again for up to
+    three seconds; '' if it never comes."""
+    busy = ("Busy", xbmc.getLocalizedString(503))
+    for attempt in range(tries):
+        value = xbmc.getInfoLabel(label) or ""
+        if value not in busy:
+            return value
+        if attempt < tries - 1:
+            xbmc.sleep(wait_ms)
+    return ""
+
+
 def upload(log, debug_logging):
     payload = {
         "log": base64.b64encode(gzip.compress(log.encode("utf-8"))).decode("ascii") if log else None,
@@ -179,7 +193,7 @@ def upload(log, debug_logging):
             "addon_version": ku.version(),
             "kodi_version": xbmc.getInfoLabel("System.BuildVersion").split(" ")[0],
             "platform": platform_name(),
-            "device": (xbmc.getInfoLabel("System.OSVersionInfo") or "")[:100],
+            "device": ready_label("System.OSVersionInfo")[:100],
             "debug_logging": bool(debug_logging),
         },
     }

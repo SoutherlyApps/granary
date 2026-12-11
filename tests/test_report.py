@@ -133,6 +133,37 @@ class ReportFlow(unittest.TestCase):
         self.assertEqual(xbmcaddon.SETTINGS["report_debug_by_us"], "false")
 
 
+class DeviceLabel(unittest.TestCase):
+    """System.OSVersionInfo reads "Busy" on Android until Kodi has it (#9)."""
+
+    def answers(self, *values):
+        seq = list(values)
+        asked = []
+
+        def get(label):
+            asked.append(label)
+            return seq.pop(0) if len(seq) > 1 else seq[0]
+        original = xbmc.getInfoLabel
+        xbmc.getInfoLabel = get
+        self.addCleanup(setattr, xbmc, "getInfoLabel", original)
+        return asked
+
+    def test_waits_until_ready(self):
+        asked = self.answers("Busy", "Busy", "Linux-4.9.141-tegra aarch64")
+        self.assertEqual(report.ready_label("System.OSVersionInfo"), "Linux-4.9.141-tegra aarch64")
+        self.assertEqual(len(asked), 3)
+
+    def test_gives_up_empty(self):
+        asked = self.answers("Busy")
+        self.assertEqual(report.ready_label("System.OSVersionInfo", tries=4), "")
+        self.assertEqual(len(asked), 4)
+
+    def test_ready_at_once(self):
+        asked = self.answers("Windows 11")
+        self.assertEqual(report.ready_label("System.OSVersionInfo"), "Windows 11")
+        self.assertEqual(len(asked), 1)
+
+
 class SubtitlePick(unittest.TestCase):
     """Issue #3: 8 added subtitle files + 2 embedded German tracks; Kodi lists
     the added files first, so position arithmetic picked German."""
