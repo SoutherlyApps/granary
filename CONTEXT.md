@@ -32,6 +32,27 @@ Status: see `HANDOVER.md` for the current version and open items. In use on an N
 - **Next Up** is merged into Continue Watching unless the profile's `ui.next_up_mode` is separate. Granary handles both.
 - **Kodi "GetDirectory failed" log lines** when menu entries open dialogs (Sign in, Settings, Switch profile) are expected. These folder items end the listing with `succeeded=False`.
 
+## Trakt logo (scrobble toasts)
+
+`plugin.video.granary/resources/media/trakt.png` is Trakt's official logo, added unchanged, and used as the icon of Granary's toasts about Trakt in place of Kodi's plain info icon (since 1.5.11).
+
+- **Source:** Trakt's branding page, https://app.trakt.tv/branding (https://trakt.tv/branding redirects there). Downloaded by the owner on 11 December 2026, because the page sits behind a Cloudflare check that the cloud sandbox can't pass.
+- **Variant:** "Circle Mark", Transparent background, PNG, 1024 × 1024, RGBA. The circle is Brand violet `#6438D0` and the mark is White `#FFFFFF`; Trakt's palette also lists Ink `#111111`. Other variants offered: Full Logo, Logo Mark, Text Logo; backgrounds Light, Dark, Brand and Transparent; SVG, PNG, JPG and WebP at 512, 1024 or 2048.
+- **Why this one:** Kodi shows the toast icon small and square, and the round mark stays readable there. Kodi doesn't display SVG, and WebP support varies by Kodi version, so PNG.
+- **Trakt's usage rules (quoted from the page):**
+  - Do: "You may use the Trakt name and logo to refer to our service, in accordance with these guidelines." "Maintain clear space around the logo equal to the height of the "T" in Trakt." "Use only the approved logo versions provided here; do not recreate or modify them."
+  - Don't: "Do not alter, modify, rotate, or recolor the logo in any way." "Do not use the logo as part of your own logo, brand name, or service." "Do not use the logo to imply sponsorship, endorsement, or affiliation with Trakt."
+  - Questions: the page points to Trakt's API Docs and Dev Forum.
+- **What that means for Granary:**
+  - Use the file as it is, with no recolouring, cropping or badge on top. Kodi scaling it for display is fine.
+  - Use it only on toasts about Trakt, such as "Trakt: Watching ...", where it refers to the service.
+  - Don't use it as Granary's own icon or in Granary's branding.
+  - The site already says Granary "uses Trakt but is not endorsed or certified by Trakt".
+- **In the code:** `kodiutils.trakt_notify(msg, ms)` shows a toast with this icon, and the heading stays "Granary".
+  - Used for: the scrobble toasts (`scrobble.notify`), "The Trakt add-on scrobbles too", and Trakt sign-in and sign-out ("Signed in to Trakt as ...", "Not signed in to Trakt", "Signed out of Trakt", "Granary's Trakt app changed").
+  - Not used for: the "Request on Silo" toasts, which are about Silo, so they keep the plain icon.
+  - `tests/test_scrobble.py` checks that the scrobble toasts carry this icon.
+
 ## Testing
 
 `tools/silo-test-server.sh` builds PostgreSQL 18 + pgvector + Silo from source and creates sample media with editions, versions and multi-track files. The Docker image and the PGDG apt repo were blocked in the cloud sandbox. Then run `tests/test_integration.py` (24 end-to-end tests) and `tests/test_playback.py` (10 offline tests). Real-Kodi check: Kodi 20.5 from Ubuntu under `xvfb-run`, driven by JSON-RPC (webserver on 8085). Covered: listings, Player.Open through the plugin, direct 4K play, HLS conversion, progress and stop reaching Silo, and the edition dialog.

@@ -30,7 +30,7 @@ QUEUE_FILE = "trakt_scrobble_queue.json"
 def notify(msg):
     """Settings > Trakt > Notify when scrobbling (off by default)."""
     if ku.setting_bool("trakt_scrobble_notify", False):
-        ku.notify("Trakt: " + msg, ms=3000)
+        ku.trakt_notify("Trakt: " + msg, ms=3000)
 
 
 def enabled():
@@ -348,7 +348,7 @@ def warn_other_scrobbler(during_playback=False):
         return
     ku.set_setting("trakt_double_warned", "true")
     if during_playback:
-        ku.notify("The Trakt add-on scrobbles too: turn off its scrobbling (its settings > Scrobbling)", ms=12000)
+        ku.trakt_notify("The Trakt add-on scrobbles too: turn off its scrobbling (its settings > Scrobbling)", ms=12000)
     else:
         import xbmcgui
         xbmcgui.Dialog().ok("Trakt", MESSAGE)
