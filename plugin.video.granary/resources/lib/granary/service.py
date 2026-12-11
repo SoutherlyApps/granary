@@ -23,6 +23,10 @@ STEADY_CHECK = 2         # seconds between the two answers that mean Silo is bac
 SETTLE = 10.0            # never restart sooner after playback ended: Android Kodi may still be
                          # switching the TV's display mode back from the film's refresh rate
 REWIND = 10.0            # pick up a little before where it stopped
+LIST_FIRST_WAIT = 1.0     # after a stop, before checking whether Kodi is still reloading the list
+LIST_GIVE_UP = 15.0       # stop waiting for Kodi to be quiet after this long
+LIST_BUSY = ("Container.IsUpdating", "Window.IsActive(busydialog)", "Window.IsActive(busydialognocancel)",
+             "Window.IsActive(fullscreenvideo)")
 LIBRARY_EVERY = 600      # check the Trakt library index this often (when signed in to Trakt)
 
 
@@ -251,8 +255,33 @@ class GranaryPlayer(xbmc.Player):
         except SiloError as exc:
             ku.log("stop failed: %s" % exc)
             self.failed_stop = (s.id, stop_id, seq, pos)
-        # Let the server settle, then refresh our list so ticks/resume update.
-        xbmc.sleep(500)
+        threading.Thread(target=self.refresh_list, name="granary-refresh", daemon=True).start()
+
+    def refresh_list(self, first_wait=LIST_FIRST_WAIT, step=0.25, give_up=LIST_GIVE_UP):
+        """Reload the Granary list on screen once the stop has reached Silo,
+        so resume points and watched marks are current.
+
+        Kodi reloads a plugin's list by itself when playback stops, often
+        before Silo has the stop. A second reload sent while Kodi's own is
+        still running (on the Shield, while the TV also switches display
+        mode) can leave the list empty (#10), so wait until Kodi has
+        finished and the screen has been quiet for a moment."""
+        time.sleep(first_wait)
+        end = time.time() + give_up
+        quiet = 0
+        while time.time() < end:
+            if self.isPlaying():
+                return                      # something else started (Up Next, or the viewer)
+            if any(xbmc.getCondVisibility(c) for c in LIST_BUSY):
+                quiet = 0
+            else:
+                quiet += 1
+                if quiet >= 3:
+                    break
+            time.sleep(step)
+        else:
+            ku.debug("list refresh skipped: Kodi stayed busy")
+            return
         if xbmc.getInfoLabel("Container.FolderPath").startswith("plugin://plugin.video.granary/"):
             xbmc.executebuiltin("Container.Refresh")
 

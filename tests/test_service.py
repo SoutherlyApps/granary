@@ -321,6 +321,64 @@ class StartedMidUpdate(unittest.TestCase):
             self.run_entry(RuntimeError("something else"))
 
 
+class ListRefreshAfterStop(unittest.TestCase):
+    """After a stop, Granary reloads its list only once Kodi's own reload is
+    over: two at once can leave the list empty (#10)."""
+
+    def setUp(self):
+        self.player = service.GranaryPlayer()
+        del xbmc.BUILTINS[:]
+        xbmc.CONDITIONS.clear()
+        xbmc.Player.playing = False
+        self.old_path = xbmc.INFOLABELS.get("Container.FolderPath")
+        xbmc.INFOLABELS["Container.FolderPath"] = "plugin://plugin.video.granary/?action=section_type&type=continue_watching"
+
+    def tearDown(self):
+        xbmc.CONDITIONS.clear()
+        if self.old_path is None:
+            xbmc.INFOLABELS.pop("Container.FolderPath", None)
+        else:
+            xbmc.INFOLABELS["Container.FolderPath"] = self.old_path
+
+    def refreshes(self):
+        return [b for b in xbmc.BUILTINS if b == "Container.Refresh"]
+
+    def test_waits_for_kodis_own_reload(self):
+        xbmc.CONDITIONS["Container.IsUpdating"] = True
+        done = []
+
+        def kodi_finishes():
+            time.sleep(0.3)
+            done.append(len(self.refreshes()))       # nothing sent while Kodi was loading
+            xbmc.CONDITIONS["Container.IsUpdating"] = False
+        import threading
+        t = threading.Thread(target=kodi_finishes)
+        t.start()
+        self.player.refresh_list(first_wait=0, step=0.05, give_up=3)
+        t.join()
+        self.assertEqual(done, [0])
+        self.assertEqual(len(self.refreshes()), 1)
+
+    def test_quiet_screen_refreshes_once(self):
+        self.player.refresh_list(first_wait=0, step=0.01, give_up=1)
+        self.assertEqual(len(self.refreshes()), 1)
+
+    def test_nothing_when_playback_started_again(self):
+        xbmc.Player.playing = True                  # Up Next went straight on
+        self.player.refresh_list(first_wait=0, step=0.01, give_up=1)
+        self.assertEqual(self.refreshes(), [])
+
+    def test_gives_up_when_kodi_stays_busy(self):
+        xbmc.CONDITIONS["Container.IsUpdating"] = True
+        self.player.refresh_list(first_wait=0, step=0.01, give_up=0.2)
+        self.assertEqual(self.refreshes(), [])
+
+    def test_only_granary_lists(self):
+        xbmc.INFOLABELS["Container.FolderPath"] = "videodb://movies/titles/"
+        self.player.refresh_list(first_wait=0, step=0.01, give_up=1)
+        self.assertEqual(self.refreshes(), [])
+
+
 class Skip(object):
     def __init__(self, segments):
         self.segments = segments
