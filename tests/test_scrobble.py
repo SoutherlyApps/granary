@@ -131,6 +131,10 @@ class Sending(Base):
         self.assertEqual([m for _, m in xbmcgui.NOTIFICATIONS],
                          ["Trakt: Watching The Odyssey", "Trakt: The Odyssey saved at 43%",
                           "Trakt: The Odyssey watched", "Trakt: Couldn't reach Trakt: kept to send later"])
+        icon = os.path.join(HERE, "..", "plugin.video.granary", "resources", "media", "trakt.png")
+        self.assertEqual({os.path.normpath(i) for i, _ in xbmcgui.NOTIFICATIONS}, {os.path.normpath(icon)})
+        with open(icon, "rb") as fh:                                     # Trakt's logo, as shipped
+            self.assertEqual(fh.read(8), b"\x89PNG\r\n\x1a\n")
 
     def test_already_scrobbled_is_fine(self):
         fake_trakt.STATE.conflict = True

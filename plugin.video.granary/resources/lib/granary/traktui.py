@@ -41,7 +41,7 @@ def tokens():
             tk.clear()
             ku.set_setting("trakt_user", "")
             ku.log("trakt: sign-in was for another Trakt app; signed out")
-            ku.notify("Granary's Trakt app changed: sign in to Trakt again (Settings > Trakt)", ms=8000)
+            ku.trakt_notify("Granary's Trakt app changed: sign in to Trakt again (Settings > Trakt)", ms=8000)
     return tk
 
 
@@ -92,7 +92,7 @@ def sign_in():
                 who = tc.tokens.get("username") or ""
                 ku.set_setting("trakt_user", who)
                 ku.log("trakt: signed in as %s (vip %s)" % (who, tc.tokens.get("vip")))
-                ku.notify("Signed in to Trakt as %s" % who if who else "Signed in to Trakt")
+                ku.trakt_notify("Signed in to Trakt as %s" % who if who else "Signed in to Trakt")
                 return True
             if status == "slow_down":
                 interval += 1
@@ -112,7 +112,7 @@ def sign_out():
     tk = tokens()
     if not tk.signed_in:
         ku.set_setting("trakt_user", "")
-        ku.notify("Not signed in to Trakt")
+        ku.trakt_notify("Not signed in to Trakt")
         return
     if not xbmcgui.Dialog().yesno(ku.NAME, "Sign out of Trakt (%s)?" % (tk.get("username") or "")):
         return
@@ -122,7 +122,7 @@ def sign_out():
         tk.clear()
     ku.set_setting("trakt_user", "")
     forget_lists()
-    ku.notify("Signed out of Trakt")
+    ku.trakt_notify("Signed out of Trakt")
 
 
 def not_configured_dialog():

@@ -159,6 +159,13 @@ def notify(msg, icon=xbmcgui.NOTIFICATION_INFO, ms=4000):
     xbmcgui.Dialog().notification(NAME, msg, icon, ms)
 
 
+def trakt_notify(msg, ms=4000):
+    """A toast about Trakt, with Trakt's own logo as its icon (resources/media/trakt.png,
+    their Circle Mark, used unchanged as their brand rules ask; see CONTEXT.md). Only for
+    toasts that are about the Trakt service: the toast's heading stays "Granary"."""
+    notify(msg, media_path("trakt.png"), ms)
+
+
 def error(msg):
     log("error: %s" % msg, xbmc.LOGWARNING)
     xbmcgui.Dialog().notification(NAME, msg, xbmcgui.NOTIFICATION_ERROR, 6000)

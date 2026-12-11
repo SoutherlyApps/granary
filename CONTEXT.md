@@ -34,7 +34,7 @@ Status: see `HANDOVER.md` for the current version and open items. In use on an N
 
 ## Trakt logo (scrobble toasts)
 
-`plugin.video.granary/resources/media/trakt.png` is Trakt's official logo, added unchanged, to use as the icon of the Trakt scrobble toasts in place of Kodi's plain info icon. The code is not written yet.
+`plugin.video.granary/resources/media/trakt.png` is Trakt's official logo, added unchanged, and used as the icon of Granary's toasts about Trakt in place of Kodi's plain info icon (since 1.5.11).
 
 - **Source:** Trakt's branding page, https://app.trakt.tv/branding (https://trakt.tv/branding redirects there). Downloaded by the owner on 11 December 2026, because the page sits behind a Cloudflare check that the cloud sandbox can't pass.
 - **Variant:** "Circle Mark", Transparent background, PNG, 1024 × 1024, RGBA. The circle is Brand violet `#6438D0` and the mark is White `#FFFFFF`; Trakt's palette also lists Ink `#111111`. Other variants offered: Full Logo, Logo Mark, Text Logo; backgrounds Light, Dark, Brand and Transparent; SVG, PNG, JPG and WebP at 512, 1024 or 2048.
@@ -48,7 +48,10 @@ Status: see `HANDOVER.md` for the current version and open items. In use on an N
   - Use it only on toasts about Trakt, such as "Trakt: Watching ...", where it refers to the service.
   - Don't use it as Granary's own icon or in Granary's branding.
   - The site already says Granary "uses Trakt but is not endorsed or certified by Trakt".
-- **How to wire it up:** `scrobble.notify()` calls `ku.notify(msg, ms=3000)`, and `kodiutils.notify` already takes an `icon`. Pass the file's path, `os.path.join(ADDON_PATH, "resources", "media", "trakt.png")` built from the add-on path. Do the same for the other Trakt toasts in `scrobble.py`, for example "The Trakt add-on scrobbles too".
+- **In the code:** `kodiutils.trakt_notify(msg, ms)` shows a toast with this icon, and the heading stays "Granary".
+  - Used for: the scrobble toasts (`scrobble.notify`), "The Trakt add-on scrobbles too", and Trakt sign-in and sign-out ("Signed in to Trakt as ...", "Not signed in to Trakt", "Signed out of Trakt", "Granary's Trakt app changed").
+  - Not used for: the "Request on Silo" toasts, which are about Silo, so they keep the plain icon.
+  - `tests/test_scrobble.py` checks that the scrobble toasts carry this icon.
 
 ## Testing
 
