@@ -1,19 +1,19 @@
 # Granary: context
 
 Kodi add-on for the user's **Silo** media server (siloserver.org, github.com/Silo-Server). It is used instead of JellyCon because it has Silo's **Watchlist**, and because it can choose **edition + version** at play time.
-Status: **v1.1.0**, in use on the Shield. Built and tested against a source-built Silo (Nov 2026) and in real Kodi 20.5 on Linux. **Not yet tried on the Shield / Kodi 22.** That's the next step.
+Status: see `HANDOVER.md` for the current version and open items. In use on an NVIDIA Shield (Kodi 21) and Windows (Kodi 22); tested against a source-built Silo and in a headless Kodi 20.5 on Linux (`tools/kodi-test.sh`).
 
 ## Key decisions
 
 - **Silo's native `/api/v2`, not the Jellyfin layer.** Only the native API has the Watchlist and the edition/version model. Contract docs are in the silo-server repo: `docs/*-api.md`, `contracts/api/v2/openapi.json`, plus example responses in `contracts/api/v2/fixtures/`.
-- **Written from scratch** from those docs. The Silo clients are AGPL and the Silo name is a trademark, so no Silo code is copied and the display name is "Granary for Silo". Private use only.
-- **Editions → versions.** `getCatalogItem.playback_variants[]` is the list of editions. `parts[0].versions[]` holds the files. Granary sorts standard/theatrical first, then the other cuts in Silo's order. Silo's own order follows file ids, so it differs between servers. Preselection follows Silo's rule: last edition key, then the edition of the last file, then standard.
+- **Written from scratch** from those docs. The Silo clients are AGPL and the Silo name is a trademark, so no Silo code is copied and the display name is "Granary for Silo". Granary itself is MIT-licensed.
+- **Editions → versions.** `getCatalogItem.playback_variants[]` is the list of editions. `parts[0].versions[]` holds the files. Silo orders both for the viewer, and its docs ask clients not to re-rank: the first edition is the one to open on (the profile's remembered edition, else standard, then theatrical, then other cuts), and each edition's versions come best first (resolution, then HDR, then size). Granary keeps that order, opens on the first edition and picks the first version within the quality cap (else the first).
 - **`allow_alternate_versions: false`** on every start, so Silo never swaps the chosen cut.
 - **Direct play first.** The start request declares broad Kodi codec support for `original_http` with "declared" evidence, plus an `hls` fallback. Container names: HLS must list `"hls"`. Without it Silo refuses with "HLS delivery cannot decode the planned transcode recipe".
 - **Audio and subtitle choice is applied in Kodi**, by the service after `onAVStarted`, not sent to Silo. Sending `audio_track_index` makes Silo remux to HLS just to pick a track. Exception: on an HLS plan, the chosen audio is re-requested from the server.
 - **Subtitles are downloaded by the plugin** to `addon_data/.../subtitles/` and given to Kodi as files. Silo's subtitle URLs need the bearer token, and Kodi won't send it. Media stream URLs carry a signed `st` query, so Kodi plays them directly.
 - **State** (tokens, profile, device id) lives in `addon_data/plugin.video.granary/state.json`, not in settings. The plugin and service share it. A 401 re-reads the file before refreshing, in case the other process already refreshed.
-- **Progress:** the service posts `/playback/{id}/progress` every 10 s and on pause, resume and seek, with a rising sequence number. It ends with `DELETE /playback/{id}` (`stop_id` UUID). On playback end it reports position = duration, so Silo marks the item watched.
+- **Progress:** the service posts `/playback/{id}/progress` every 10 s and on pause, resume and seek, with a rising sequence number. It ends with `DELETE /playback/{id}` (`stop_id` UUID). At a real end (inside the end credits, or a stop there) it reports position = duration, so Silo marks the item watched; an early end is treated as a lost connection. Silo closes a session left paused too long (`paused_timeout_v1`): pressing play starts the same file again in a new session. A session Silo no longer knows (404 on progress) is still followed, and its end is sent through `/sync/progress`.
 
 ## Gotchas
 

@@ -4,6 +4,9 @@
 #   tools/kodi-test.sh                    # install (first time), start Kodi with Granary linked in
 #   tools/kodi-test.sh rpc Method '{...}' # a JSON-RPC call, e.g. rpc Player.GetActivePlayers
 #   tools/kodi-test.sh signin             # sign Granary in to the Silo test server (tester)
+#                                         # (state only: Granary's "Server address" setting is
+#                                         # still asked the first time Sign in is opened; answer
+#                                         # with rpc Input.SendText '{"text":"http://localhost:8080","done":true}')
 #   tools/kodi-test.sh stop
 #
 # Kodi runs under xvfb with its web server (JSON-RPC) on localhost:8085 and a
@@ -58,7 +61,6 @@ if [ ! -f "$K/userdata/guisettings.xml" ]; then
     <setting id="services.webserverport">$PORT</setting>
     <setting id="services.webserverauthentication">false</setting>
     <setting id="addons.unknownsources">true</setting>
-    <setting id="debug.screenshotpath">$SHOTS/</setting>
 </settings>
 EOF
   echo '<advancedsettings version="1.0"><loglevel>1</loglevel></advancedsettings>' > "$K/userdata/advancedsettings.xml"
@@ -80,6 +82,7 @@ for _ in $(seq 60); do
       echo "Granary enabled; restarting Kodi once"
       exec "$0"
     fi
+    rpc Settings.SetSettingValue "{\"setting\":\"debug.screenshotpath\",\"value\":\"$SHOTS/\"}" >/dev/null
     echo "Kodi ready: JSON-RPC on http://localhost:$PORT/jsonrpc, screenshots in $SHOTS"
     exit 0
   fi

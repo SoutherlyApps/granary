@@ -286,6 +286,41 @@ class ServerEndsSession(unittest.TestCase):
         self.assertEqual([i["position_ms"] for i in self.player.client.synced], [3000000])
 
 
+class StartedMidUpdate(unittest.TestCase):
+    """Kodi can start the old service while installing a Granary update; for
+    that moment it doesn't know the add-on (#9)."""
+
+    def run_entry(self, error):
+        import runpy
+        import xbmcaddon
+        entry = os.path.join(HERE, "..", "plugin.video.granary", "service.py")
+        saved = {k: v for k, v in sys.modules.items() if k == "granary" or k.startswith("granary.")}
+        for k in saved:
+            del sys.modules[k]
+        original = xbmcaddon.Addon
+
+        def unknown(*a, **kw):
+            raise error
+        xbmcaddon.Addon = unknown
+        try:
+            del xbmc.LOGS[:]
+            runpy.run_path(entry, run_name="__main__")
+        finally:
+            xbmcaddon.Addon = original
+            for k in [k for k in sys.modules if k == "granary" or k.startswith("granary.")]:
+                del sys.modules[k]
+            sys.modules.update(saved)
+
+    def test_leaves_quietly(self):
+        self.run_entry(RuntimeError("Unknown addon id 'plugin.video.granary'."))
+        self.assertTrue(any(level == xbmc.LOGINFO and "service not started: Granary is being updated" in m
+                            for level, m in xbmc.LOGS))
+
+    def test_other_errors_still_show(self):
+        with self.assertRaises(RuntimeError):
+            self.run_entry(RuntimeError("something else"))
+
+
 class Skip(object):
     def __init__(self, segments):
         self.segments = segments

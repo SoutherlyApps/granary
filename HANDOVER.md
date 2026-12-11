@@ -1,6 +1,6 @@
 # Granary: handover
 
-Read this first in a new session. It covers what Granary is, how to test and release it, the outside services it depends on, the owner's conventions, and what's still open. Last updated 2026-12-11, at **Granary 1.5.8** and **repository add-on 1.0.1**.
+Read this first in a new session. It covers what Granary is, how to test and release it, the outside services it depends on, the owner's conventions, and what's still open. Last updated 2026-12-11, at **Granary 1.5.9** and **repository add-on 1.0.1**.
 
 ## What it is
 
@@ -54,11 +54,7 @@ tests/                           unit + end-to-end tests (see Testing)
 CONTEXT.md                       older design notes; see "Still true" below
 ```
 
-**`CONTEXT.md`: still true:** the API decisions and gotchas (editions/versions, direct-play claims, audio and subtitles applied in Kodi, state in `state.json`, sort and filter quirks).
-**Out of date:**
-- the status line (it says v1.1.0);
-- "private use" (Granary is MIT and public now);
-- "on playback end it reports position = duration". The service now only does that at a real end: inside the end credits, or for a stop there. An early end is treated as a lost connection.
+**`CONTEXT.md`** holds the API decisions and gotchas (editions/versions, direct-play claims, audio and subtitles applied in Kodi, state in `state.json`, sort and filter quirks). It was brought up to date in 1.5.9.
 
 ## Release
 
