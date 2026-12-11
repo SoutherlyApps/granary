@@ -1,6 +1,6 @@
 # Granary: handover
 
-Read this first in a new session. It covers what Granary is, how to test and release it, the outside services it depends on, the owner's conventions, and what's still open. Last updated 2026-12-11, at **Granary 1.5.9** and **repository add-on 1.0.1**.
+Read this first in a new session. It covers what Granary is, how to test and release it, the outside services it depends on, the owner's conventions, and what's still open. Last updated 2026-12-11, at **Granary 1.5.10** and **repository add-on 1.0.1**.
 
 ## What it is
 
