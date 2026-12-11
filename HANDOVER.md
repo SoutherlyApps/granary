@@ -1,6 +1,6 @@
 # Granary: handover
 
-Read this first in a new session. It covers what Granary is, how to test and release it, the outside services it depends on, the owner's conventions, and what's still open. Last updated 2026-12-10, at **Granary 1.5.7** and **repository add-on 1.0.1**.
+Read this first in a new session. It covers what Granary is, how to test and release it, the outside services it depends on, the owner's conventions, and what's still open. Last updated 2026-12-11, at **Granary 1.5.8** and **repository add-on 1.0.1**.
 
 ## What it is
 
@@ -86,9 +86,12 @@ Never put model identifiers anywhere else: not in code, docs or release notes.
   SILO_URL=http://localhost:8080 SILO_USER=tester SILO_PASS='Granary-Test-2026!' python3 -m unittest tests/test_integration.py
   ```
   They use stand-in Kodi modules (`tests/kodistub`). Trakt tests use `tests/fake_trakt.py` (set `GRANARY_TRAKT_API`, `GRANARY_TRAKT_CLIENT_ID`, `GRANARY_TRAKT_CLIENT_SECRET`).
-- **Unit tests:** `test_playback` (1 skipped without the silo-server source), `test_logclean`, `test_report`, `test_cdn`, `test_trakt`, `test_service`, `test_scrobble`, `test_qr`. Each runs as `python3 -m unittest tests/<name>.py`. `test_qr` decodes codes when `opencv-python-headless` is installed.
+- **Unit tests:** `test_playback` (1 skipped without the silo-server source), `test_api`, `test_logclean`, `test_report`, `test_cdn`, `test_trakt`, `test_service`, `test_scrobble`, `test_qr`. Each runs as `python3 -m unittest tests/<name>.py`. `test_qr` decodes codes when `opencv-python-headless` is installed.
 - **Relay tests:** `cd relay && npm install && npm test` (6 tests, fake GitHub, no network).
-- **Real Kodi checks** were done in a headless Kodi 20 under `xvfb-run`, driven over JSON-RPC, with screenshots. That setup lived in a session scratchpad and is **not** in the repo. Without an audio device Kodi's clock runs freely, so playback-stall tests need a PulseAudio null sink. A small throttling relay that cuts the stream reproduced the lost-connection case.
+- **Real Kodi checks:** `tools/kodi-test.sh` starts a headless Kodi 20 (Ubuntu's package) under `xvfb-run` with Granary linked in from this checkout, JSON-RPC on `localhost:8085` and a PulseAudio null sink (without an audio device Kodi's clock runs freely). `tools/kodi-test.sh signin` signs it in to the Silo test server; `tools/kodi-test.sh rpc Method '{...}'` drives it; run the script again to restart Kodi after changing code. In a fresh container run `apt-get update` first. Useful tricks:
+  - **Silo's paused timeout:** set `playback.paused_session_timeout_minutes` to 1 (admin settings `PUT /admin/settings/{key}` with `If-Match`), pause, and Silo closes the session after about 70 seconds. Put it back to 15.
+  - **A session Silo has forgotten:** `UPDATE playback_v3_attempts SET stopped_at=now() WHERE session_id='...'` (psql at `/opt/pg18/bin/psql -h localhost -U postgres -d silo`). Progress then gets a 404 while the stream keeps playing.
+  - **A lost connection:** a small throttling relay that cuts the stream (not in the repo).
 
 ## Outside services
 

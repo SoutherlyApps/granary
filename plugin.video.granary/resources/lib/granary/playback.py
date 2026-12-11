@@ -285,7 +285,11 @@ def build_start_request(file_id, profile_id, prefs, start_position=None, audio_i
         # subrip_sidecar_v1: external .srt files come as the original file
         # (not converted to WebVTT), so Kodi's subtitle position settings
         # apply to them, as with other Kodi add-ons.
-        "client_features": ["playback_plan_v3", "fixed_media_file_v1", "embedded_subtitles_v1", "subrip_sidecar_v1"],
+        # paused_timeout_v1: when Silo closes a session left paused too long,
+        # it says so (playback_session_paused_timeout) instead of answering
+        # as if an administrator had ended it.
+        "client_features": ["playback_plan_v3", "fixed_media_file_v1", "embedded_subtitles_v1", "subrip_sidecar_v1",
+                            "paused_timeout_v1"],
         "file_id": str(file_id),
         "profile_id": profile_id,
         "playback_attempt_id": str(uuid.uuid4()),

@@ -51,6 +51,13 @@ def folder_item(label, action, icon=None, plot=None, **params):
     return url(action=action, **params), li, True
 
 
+def _first(*values):
+    for v in values:
+        if v is not None:
+            return v
+    return None
+
+
 def _state(item):
     us = item.get("user_state") or {}
     ud = item.get("user_data") or {}
@@ -60,8 +67,10 @@ def _state(item):
         "watchlist": bool(us.get("in_watchlist")),
         "position": item.get("position_seconds") or ud.get("position_seconds") or 0,
         "duration": item.get("duration_seconds") or ud.get("duration_seconds") or 0,
-        "unplayed": ud.get("unplayed_count"),
-        "watched": ud.get("watched_count"),
+        # Browse cards carry the episode counts in user_state, detail pages
+        # and season lists in user_data.
+        "unplayed": _first(us.get("unplayed_count"), ud.get("unplayed_count")),
+        "watched": _first(us.get("watched_count"), ud.get("watched_count")),
     }
 
 

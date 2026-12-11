@@ -63,6 +63,13 @@ class Session(object):
         self.paused = False
         self.last_report = 0.0
         self.stopped = False
+        # Silo ended the session while it was paused too long: pressing play
+        # starts the same file again from here.
+        self.paused_out = False
+        # Silo no longer knows the session (it expired, e.g. after a long
+        # network drop): keep following the film and send where it was left
+        # through /sync/progress, as for a downloaded file.
+        self.detached = False
         self.kodi_total = 0.0     # the length Kodi sees, in Silo's timeline
         self.trakt = pending.get("trakt")   # what to name to Trakt (scrobble.info_from_detail)
 
@@ -156,20 +163,44 @@ class GranaryPlayer(xbmc.Player):
                 return
             self.sample()
             s.last_report = time.time()
-            if s.local:
+            if s.local or s.detached or s.paused_out:
                 return
             seq, pos, paused = s.next_seq(), s.position, s.paused
         try:
             self._client().playback_progress(s.id, seq, pos, paused)
         except SiloError as exc:
             ku.debug("progress failed: %s" % exc)
-            if exc.status == 410:
-                # Ended by an administrator or paused too long: leave playback.
+            if exc.status == 410 and exc.code == "playback_session_paused_timeout":
+                ku.log("session %s closed by Silo after a long pause at %s" % (s.id, pb.fmt_duration(pos)))
+                s.paused_out = True
+                if s.paused:
+                    ku.notify("Paused too long: press play",
+                              ms=10000)
+                else:
+                    self.carry_on(s)
+            elif exc.status == 410:
+                # Ended by an administrator: leave playback.
                 ku.notify("Playback was ended by the server")
                 self.session = None
                 self.stop()
             elif exc.status == 404:
+                ku.log("Silo no longer knows session %s; keeping track here" % s.id)
+                s.detached = True
+
+    def carry_on(self, s):
+        """After Silo closed a paused session: the same file again, from
+        where it was paused, in a new session."""
+        with self.lock:
+            if self.session is s:
                 self.session = None
+            s.stopped = True
+        if s.skip:
+            s.skip.close()
+        from granary import items
+        ku.log("carrying on from %s in a new session" % pb.fmt_duration(s.position))
+        xbmc.executebuiltin("PlayMedia(%s)" % items.url(action="play", id=s.content_id,
+                                                        start="%.0f" % max(s.position, 0.0),
+                                                        auto="1", file=s.file_id))
 
     def play_next(self, url, ended=False):
         """Up Next: close this episode's session, then play the next one."""
@@ -202,15 +233,15 @@ class GranaryPlayer(xbmc.Player):
         self.scrobble("stop", s, 100.0 if ended else None)
         if s.stalls:
             ku.log("playback summary: %d stall(s), %.0f s buffering in total" % (s.stalls, s.stall_secs))
-        if s.local:
+        if s.local or s.detached:
             duration = s.duration
             try:
                 duration = duration or self.getTotalTime()
             except RuntimeError:
                 pass
             from granary import downloads
-            downloads.queue_progress(s.content_id, pos, duration, s.download_id)
-            ku.debug("downloaded file stopped at %.1f" % pos)
+            downloads.queue_progress(s.content_id, pos, duration, s.download_id, client=self._client())
+            ku.debug("%s stopped at %.1f" % ("downloaded file" if s.local else "untracked session", pos))
             return
         stop_id = str(uuid.uuid4())
         try:
@@ -333,6 +364,9 @@ class GranaryPlayer(xbmc.Player):
             self.scrobble("pause", self.session)
 
     def onPlayBackResumed(self):
+        s = self.session
+        if s and s.paused_out:
+            return self.carry_on(s)
         if self.session:
             self.session.paused = False
             self.report(force=True)
@@ -344,6 +378,8 @@ class GranaryPlayer(xbmc.Player):
 
     def onPlayBackStopped(self):
         s = self.session
+        if s and s.paused_out:
+            return self.drop_paused_out(s)
         if s and at_end(s) and ku.setting_bool("credits_watched", True):
             ku.log("stopped at %s, in the end credits (from %s): counted as watched" % (
                 pb.fmt_duration(s.position), pb.fmt_duration(end_starts(s))))
@@ -352,6 +388,8 @@ class GranaryPlayer(xbmc.Player):
 
     def onPlayBackEnded(self):
         s = self.session
+        if s and s.paused_out:
+            return self.drop_paused_out(s)
         nxt = s.skip if s and s.skip else None
         if nxt and nxt.ended(self):
             return   # the episode ended while Up Next was counting down: went straight on
@@ -361,9 +399,23 @@ class GranaryPlayer(xbmc.Player):
 
     def onPlayBackError(self):
         s = self.session
+        if s and s.paused_out:
+            return self.drop_paused_out(s)
         if s and cut_short(s) and s.position >= 30:
             return self.lost_connection(s, "failed")
         self.finish()
+
+    def drop_paused_out(self, s):
+        """Kodi gave up on a stream Silo closed during a long pause (or it was
+        stopped): Silo already has the position, so just let go."""
+        with self.lock:
+            if self.session is s:
+                self.session = None
+            s.stopped = True
+        if s.skip:
+            s.skip.close()
+        self.scrobble("stop", s)
+        ku.log("paused session %s let go at %s" % (s.id, pb.fmt_duration(s.position)))
 
     # -------------------------------------------------------------- Trakt
     def scrobble(self, action, s, progress=None):

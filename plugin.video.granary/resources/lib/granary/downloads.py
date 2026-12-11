@@ -421,7 +421,7 @@ def play(handle, client, download_id, kodi_resume=None):
 PROGRESS_QUEUE = "progress-queue.json"
 
 
-def queue_progress(content_id, position, duration, download_id=None):
+def queue_progress(content_id, position, duration, download_id=None, client=None):
     """Record where a downloaded file was left, send it to Silo now if it
     answers, otherwise keep it for later."""
     if download_id:
@@ -440,7 +440,7 @@ def queue_progress(content_id, position, duration, download_id=None):
                   "duration_ms": int(max(duration, 0) * 1000), "updated_at": now_iso()})
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(queue, fh)
-    flush_progress()
+    flush_progress(client)
 
 
 def flush_progress(client=None):

@@ -397,25 +397,35 @@ class SiloClient(object):
             self.state.update(installation_id=iid)
         return iid
 
+    def _playback_call(self, method, path, body):
+        """A playback call carrying the server's installation id. A server
+        that was reinstalled has a new one (409 installation_changed): read
+        it again and retry once."""
+        for attempt in (0, 1):
+            body = dict(body, installation_id=self.installation_id())
+            try:
+                return self.call(method, path, body=body)
+            except SiloError as exc:
+                if attempt or exc.status != 409 or exc.code != "installation_changed":
+                    raise
+                self.log("server installation changed; reading it again")
+                self.state.update(installation_id=None)
+
     def playback_start(self, body):
-        body = dict(body)
-        body["installation_id"] = self.installation_id()
-        return self.call("POST", "/playback/start", body=body)
+        return self._playback_call("POST", "/playback/start", body)
 
     def playback_progress(self, session_id, sequence, position, paused):
-        return self.call("POST", "/playback/%s/progress" % q(session_id), body={
-            "installation_id": self.installation_id(),
+        return self._playback_call("POST", "/playback/%s/progress" % q(session_id), {
             "sequence": int(sequence),
             "position": float(max(position, 0)),
             "is_paused": bool(paused),
         })
 
     def playback_stop(self, session_id, stop_id, sequence=None, position=None, paused=False):
-        body = {"installation_id": self.installation_id(), "stop_id": stop_id}
+        body = {"stop_id": stop_id}
         if sequence is not None and position is not None:
             body.update(sequence=int(sequence), position=float(max(position, 0)), is_paused=bool(paused))
-        return self.call("DELETE", "/playback/%s" % q(session_id), body=body)
-
+        return self._playback_call("DELETE", "/playback/%s" % q(session_id), body)
 
     # ---------------------------------------------------------------- calendar
     def request_status(self):

@@ -182,6 +182,110 @@ class LostConnection(unittest.TestCase):
         self.assertEqual(len(self.plays()), 1)
 
 
+class Ends(FakeSilo):
+    """Silo answers progress with an error, as when it has closed the session."""
+
+    def __init__(self, status, code=""):
+        super(Ends, self).__init__()
+        self.err = (status, code)
+        self.progress = []
+        self.synced = []
+        self.state.signed_in = True
+
+    def playback_progress(self, sid, seq, pos, paused):
+        self.progress.append((sid, pos, paused))
+        raise SiloError(self.err[0], self.err[1], "gone")
+
+    def sync_progress(self, items):
+        self.synced += items
+        return {}
+
+
+class ServerEndsSession(unittest.TestCase):
+    """Silo closes a session: paused too long (410), expired (404), or an admin (410)."""
+
+    def setUp(self):
+        self.player = service.GranaryPlayer()
+        del xbmc.BUILTINS[:]
+        del xbmcgui.NOTIFICATIONS[:]
+        xbmc.Player.playing = True
+        xbmc.Player.position = 1200.0
+        xbmc.Player.TOTAL = 9000.0
+        self.queue = os.path.join(os.environ["GRANARY_TEST_PROFILE"], "progress-queue.json")
+        if os.path.exists(self.queue):
+            os.remove(self.queue)
+
+    def tearDown(self):
+        xbmc.Player.playing = False
+
+    def plays(self):
+        return [b for b in xbmc.BUILTINS if b.startswith("PlayMedia(")]
+
+    def start(self, silo, paused=False):
+        self.player.client = silo
+        s = self.player.session = session(1200.0)
+        s.paused = paused
+        self.player.report(force=True)
+        return s
+
+    def test_long_pause_then_play_carries_on_in_a_new_session(self):
+        from granary import scrobble
+        scrobble.enabled = lambda: False
+        s = self.start(Ends(410, "playback_session_paused_timeout"), paused=True)
+        self.assertTrue(s.paused_out)
+        self.assertIs(self.player.session, s)                  # Kodi stays paused, nothing stopped
+        self.assertTrue(xbmc.Player.playing)
+        self.assertTrue(any("Paused too long: press play" == m for _, m in xbmcgui.NOTIFICATIONS))
+        self.assertEqual(self.plays(), [])
+        self.player.report(force=True)                        # no more progress for a closed session
+        self.assertEqual(len(self.player.client.progress), 1)
+        self.player.onPlayBackResumed()
+        self.assertIsNone(self.player.session)
+        self.assertEqual(len(self.plays()), 1)
+        for part in ("action=play", "id=movie-1", "start=1200", "auto=1", "file=42"):
+            self.assertIn(part, self.plays()[0])
+        self.player.onPlayBackStopped()                       # the old item closing: nothing sent
+        self.assertEqual(self.player.client.stops, [])
+
+    def test_long_pause_then_stop_just_lets_go(self):
+        s = self.start(Ends(410, "playback_session_paused_timeout"), paused=True)
+        self.player.onPlayBackError()                         # Kodi gave up on the closed stream
+        self.assertIsNone(self.player.session)
+        self.assertIsNone(self.player.recovery)               # not a lost connection
+        self.assertEqual(self.plays(), [])
+        self.assertEqual(self.player.client.stops, [])
+        self.assertTrue(s.stopped)
+
+    def test_administrator_end_leaves_playback(self):
+        self.start(Ends(410, "playback_session_ended"))
+        self.assertIsNone(self.player.session)
+        self.assertFalse(xbmc.Player.playing)
+        self.assertTrue(any("ended by the server" in m for _, m in xbmcgui.NOTIFICATIONS))
+        self.assertEqual(self.plays(), [])
+
+    def test_expired_session_keeps_following_and_sends_the_end(self):
+        s = self.start(Ends(404))
+        self.assertIs(self.player.session, s)
+        self.assertTrue(s.detached)
+        xbmc.Player.position = 3000.0
+        self.player.report(force=True)
+        self.assertEqual(len(self.player.client.progress), 1)  # not posted to the dead session again
+        xbmc.Player.position = 8990.0
+        self.player.sample()
+        self.player.onPlayBackEnded()
+        self.assertEqual(self.player.client.stops, [])
+        self.assertEqual([(i["media_item_id"], i["position_ms"], i["duration_ms"]) for i in self.player.client.synced],
+                         [("movie-1", 9000000, 9000000)])
+        self.assertFalse(os.path.exists(self.queue))
+
+    def test_expired_session_stopped_midway_saves_the_position(self):
+        self.start(Ends(404))
+        xbmc.Player.position = 3000.0
+        self.player.sample()
+        self.player.onPlayBackStopped()
+        self.assertEqual([i["position_ms"] for i in self.player.client.synced], [3000000])
+
+
 class Skip(object):
     def __init__(self, segments):
         self.segments = segments
