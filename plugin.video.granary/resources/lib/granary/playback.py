@@ -146,9 +146,9 @@ def editions(detail):
             "default_file_id": str(parts[0].get("default_file_id") or v.get("default_file_id") or files[0]["file_id"]),
             "part_count": v.get("part_count") or len(parts),
         })
-    # Standard/theatrical first, then the other cuts in Silo's order (which
-    # follows file ids and so differs between servers).
-    out.sort(key=lambda e: 0 if e["key"] in ("", "standard", "theatrical") else 1)
+    # Kept in Silo's order: it puts the edition to open first (the one
+    # remembered for this profile, else standard, then theatrical, then other
+    # cuts) and each edition's versions best first. Clients aren't to re-rank.
     if not out and detail.get("versions"):
         out.append({"key": "", "variant_id": None, "label": STANDARD_EDITION,
                     "duration": detail["versions"][0].get("duration") or 0,
@@ -158,23 +158,7 @@ def editions(detail):
 
 
 def preferred_edition_index(detail, eds):
-    """Silo's own order: last watched edition, then edition of last file, then
-    standard/unnamed, then theatrical, then whatever comes first."""
-    ud = detail.get("user_data") or {}
-    last_key = ud.get("last_edition_key") or detail.get("effective_version_edition_key")
-    if last_key:
-        for i, e in enumerate(eds):
-            if e["key"] == last_key:
-                return i
-    last_file = str(ud.get("last_file_id") or "")
-    if last_file:
-        for i, e in enumerate(eds):
-            if any(str(f["file_id"]) == last_file for f in e["files"]):
-                return i
-    for want in ("", "standard", "theatrical"):
-        for i, e in enumerate(eds):
-            if e["key"] == want:
-                return i
+    """The edition to open on: Silo lists the recommended one first."""
     return 0
 
 
@@ -182,12 +166,13 @@ RES_RANK = {"4320p": 7, "2160p": 6, "1440p": 5, "1080p": 4, "720p": 3, "576p": 2
 
 
 def pick_file(files, max_resolution=None):
-    """Highest resolution within the cap, HDR first, then larger file (Silo's order)."""
+    """Silo lists versions best first: the first within the resolution cap,
+    else the first (the server converts it down)."""
     cap = RES_RANK.get(max_resolution or "", 99)
-    ok = [f for f in files if RES_RANK.get(f.get("resolution") or "", 0) <= cap] or list(files)
-    ok.sort(key=lambda f: (RES_RANK.get(f.get("resolution") or "", 0), bool(f.get("hdr")),
-                           f.get("file_size") or 0), reverse=True)
-    return ok[0]
+    for f in files:
+        if RES_RANK.get(f.get("resolution") or "", 0) <= cap:
+            return f
+    return files[0]
 
 
 def find_file(detail, file_id):

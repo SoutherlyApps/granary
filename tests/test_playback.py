@@ -24,15 +24,17 @@ def f(file_id, res, size, hdr=False, edition=None, duration=7200, audio=None):
             "effective_audio_track_index": 0}
 
 
+# As Silo sends it for a viewer with no history: the standard edition first,
+# then the other cuts; each edition's versions best first.
 DETAIL = {
     "title": "Blade Runner", "type": "movie",
     "playback_variants": [
+        {"variant_id": "default", "edition_key": None, "edition_raw": None, "part_count": 1, "total_duration": 7020,
+         "parts": [{"part_index": 0, "default_file_id": "21", "versions": [f(21, "1080p", 12e9)]}]},
         {"variant_id": "final", "edition_key": "final_cut", "edition_raw": "Final Cut", "part_count": 1,
          "total_duration": 7020,
          "parts": [{"part_index": 0, "default_file_id": "11",
                     "versions": [f(11, "2160p", 60e9, True, "final_cut", 7020), f(12, "1080p", 15e9, False, "final_cut", 7020)]}]},
-        {"variant_id": "default", "edition_key": None, "edition_raw": None, "part_count": 1, "total_duration": 7020,
-         "parts": [{"part_index": 0, "default_file_id": "21", "versions": [f(21, "1080p", 12e9)]}]},
         {"variant_id": "dc", "edition_key": "director_cut", "edition_raw": "Director's Cut", "part_count": 1,
          "parts": [{"part_index": 0, "default_file_id": "31", "versions": [f(31, "720p", 4e9, duration=6960)]}]},
     ],
@@ -46,20 +48,28 @@ class Editions(unittest.TestCase):
         self.assertEqual([x["file_id"] for x in eds[1]["files"]], ["11", "12"])
         self.assertEqual(pb.version_label(eds[1]["files"][0]), "4K · HDR · HEVC · DD+ 5.1 · 55.9 GB")
 
-    def test_preferred_edition(self):
-        eds = pb.editions(DETAIL)
-        self.assertEqual(eds[pb.preferred_edition_index(DETAIL, eds)]["label"], "Standard")
-        d = dict(DETAIL, user_data={"last_edition_key": "director_cut"})
+    def test_keeps_silos_order(self):
+        # Silo puts the remembered edition first for this viewer: Granary
+        # opens on it and doesn't move the standard edition back to the top.
+        variants = DETAIL["playback_variants"]
+        d = dict(DETAIL, playback_variants=[variants[2], variants[0], variants[1]],
+                 user_data={"last_edition_key": "director_cut"})
+        eds = pb.editions(d)
+        self.assertEqual([e["label"] for e in eds], ["Director's Cut", "Standard", "Final Cut"])
         self.assertEqual(eds[pb.preferred_edition_index(d, eds)]["label"], "Director's Cut")
-        d = dict(DETAIL, user_data={"last_file_id": "12"})
-        self.assertEqual(eds[pb.preferred_edition_index(d, eds)]["label"], "Final Cut")
+        self.assertEqual(pb.preferred_edition_index(DETAIL, pb.editions(DETAIL)), 0)
 
     def test_pick_file_respects_cap(self):
         files = pb.editions(DETAIL)[1]["files"]
         self.assertEqual(pb.pick_file(files, "2160p")["file_id"], "11")
         self.assertEqual(pb.pick_file(files, "1080p")["file_id"], "12")
-        # Nothing under the cap: take the best and let the server convert it.
+        # Nothing under the cap: Silo's first, which the server converts down.
         self.assertEqual(pb.pick_file(files, "720p")["file_id"], "11")
+
+    def test_pick_file_follows_silos_order(self):
+        # Silo's order decides between versions of the same resolution.
+        files = [f(41, "1080p", 8e9), f(42, "1080p", 20e9)]
+        self.assertEqual(pb.pick_file(files, None)["file_id"], "41")
 
     def test_summary(self):
         self.assertEqual(pb.edition_summary(DETAIL),

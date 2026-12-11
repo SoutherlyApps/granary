@@ -19,6 +19,7 @@ import tempfile
 import threading
 import time
 import unittest
+import uuid
 from urllib import request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -32,6 +33,7 @@ import xbmcgui  # noqa: E402
 import xbmcplugin  # noqa: E402
 
 from granary import items, router, service  # noqa: E402
+from granary import playback as pb  # noqa: E402
 from granary import kodiutils as ku  # noqa: E402
 
 URL = os.environ.get("SILO_URL", "http://localhost:8080")
@@ -295,11 +297,22 @@ class GranaryEndToEnd(unittest.TestCase):
 
     # ------------------------------------------------------------ phase 2 + editions/versions
     def test_10_play_choose_edition_and_version(self):
+        # Silo lists editions per viewer, the remembered one first: start from
+        # Standard remembered (a short play of its 4K file), whatever ran before.
+        client = ku.client()
+        start = client.playback_start(pb.build_start_request(self.files["std_4k"]["file_id"], self.profile,
+                                                             {"max_resolution": "2160p"}))
+        client.playback_stop(start["session_id"], str(uuid.uuid4()), 1, 5.0)
+        client.clear_resume("movie-tmdb-900001")
+        detail = client.item("movie-tmdb-900001")
         # Edition dialog: index 0 = Standard; version dialog: index 0 = 4K.
         answer(0, 0)
         run("play", id="movie-tmdb-900001")
         shown = [s for s in xbmcgui.SHOWN if s[0] == "select"]
         self.assertEqual(shown[0][1][0], "Choose edition")
+        # Exactly Silo's order: Granary doesn't re-rank editions.
+        self.assertEqual([r[0] for r in shown[0][1][1]],
+                         [pb.edition_label(v) for v in detail["playback_variants"]])
         self.assertEqual([r[0] for r in shown[0][1][1]], ["Standard", "Director's Cut"])
         self.assertIn("Standard: choose version", shown[1][1][0])
         self.assertTrue(shown[1][1][1][0][0].startswith("4K"))

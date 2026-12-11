@@ -1,5 +1,7 @@
 """Sign-in and profile selection dialogs."""
 
+import calendar
+import re
 import time
 
 import xbmc
@@ -87,6 +89,40 @@ def password_login(client):
     return True
 
 
+def _epoch(stamp):
+    """Seconds since 1970 from Silo's UTC timestamp ('2026-01-02T03:14:05.678Z');
+    None when missing or unreadable. Python 3.8 (older Kodi) safe."""
+    m = re.match(r"(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)", stamp or "")
+    if not m:
+        return None
+    return calendar.timegm(tuple(int(x) for x in m.groups()))
+
+
+class CodeDeadline(object):
+    """When the sign-in code stops working, on this device's clock.
+
+    Silo gives a code more time once someone opens the approval link, and
+    each pending poll answer carries its current expires_at. Only the change
+    in that value is applied, so a TV whose clock is off still counts down
+    right."""
+
+    def __init__(self, lifetime, now=None):
+        self.at = (time.time() if now is None else now) + lifetime
+        self._first = None      # (expires_at seen first, local deadline then)
+
+    def update(self, expires_at):
+        e = _epoch(expires_at)
+        if e is None:
+            return
+        if self._first is None:
+            self._first = (e, self.at)
+        else:
+            self.at = self._first[1] + (e - self._first[0])
+
+    def left(self, now=None):
+        return max(0, int(self.at - (time.time() if now is None else now)))
+
+
 def device_login(client):
     """Sign in by code: a QR code to scan with a phone (the approval page
     opens with the code filled in), or the address and code to type."""
@@ -102,7 +138,8 @@ def device_login(client):
     full = start.get("verification_uri_complete") or uri
     interval = max(int(start.get("interval") or 5), 2)
     lifetime = max(int(start.get("expires_in") or 900), 1)
-    deadline = time.time() + lifetime
+    deadline = CodeDeadline(lifetime)
+    opened = False
     match = start.get("match_code") or ""
     lines = ("1. Scan the code with your phone's camera.\n"
              "2. Sign in to Silo there if asked, and approve.%s\n\n"
@@ -110,9 +147,11 @@ def device_login(client):
              % ("\n    Your phone should show:  [B]%s[/B]" % match if match else "", uri, pretty))
     win, qr_path = qrwindow.show("Sign in to Silo", full, lines)
     try:
-        while time.time() < deadline:
-            left = int(deadline - time.time())
-            win.status.setLabel("Waiting for you to approve...   (code valid for %d:%02d)" % (left // 60, left % 60))
+        while deadline.left() > 0:
+            left = deadline.left()
+            win.status.setLabel("%s   (code valid for %d:%02d)" % (
+                "Opened on your phone: approve it there..." if opened else "Waiting for you to approve...",
+                left // 60, left % 60))
             if not qrwindow.wait(win, interval):
                 client.device_cancel(start["device_code"])
                 return False
@@ -132,8 +171,8 @@ def device_login(client):
                 return False
             if ans.get("poll_after"):
                 interval = max(int(ans["poll_after"]), 1)
-            if ans.get("opened"):
-                win.status.setLabel("Opened on your phone: approve it there...")
+            deadline.update(ans.get("expires_at"))
+            opened = opened or bool(ans.get("opened"))
         ku.error("The code expired. Please try again.")
         return False
     finally:

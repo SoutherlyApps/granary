@@ -1,5 +1,5 @@
-"""Silo client details that need no server: the installation id retry and
-where episode counts are read from.
+"""Silo client details that need no server: the installation id retry,
+where episode counts are read from, and the sign-in code's deadline.
 
     python3 -m unittest tests/test_api.py -v
 """
@@ -14,7 +14,7 @@ os.environ.setdefault("GRANARY_TEST_PROFILE", tempfile.mkdtemp(prefix="granary-"
 sys.path.insert(0, os.path.join(HERE, "kodistub"))
 sys.path.insert(0, os.path.join(HERE, "..", "plugin.video.granary", "resources", "lib"))
 
-from granary import api, items  # noqa: E402
+from granary import api, items, signin  # noqa: E402
 
 
 class Reinstalled(api.SiloClient):
@@ -101,6 +101,34 @@ class EpisodeCounts(unittest.TestCase):
     def test_finished_series_has_none(self):
         st = items._state({"type": "series", "user_state": {"played": True}})
         self.assertIsNone(st["unplayed"])
+
+
+class SignInCodeDeadline(unittest.TestCase):
+    def test_counts_down_from_the_start_answer(self):
+        d = signin.CodeDeadline(900, now=1000)
+        self.assertEqual(d.left(now=1000), 900)
+        d.update("2026-01-02T03:14:05.678Z")            # first answer: the same deadline
+        self.assertEqual(d.left(now=1100), 800)
+
+    def test_follows_silo_when_the_link_is_opened(self):
+        d = signin.CodeDeadline(900, now=1000)
+        d.update("2026-01-02T03:14:05.678Z")
+        d.update("2026-01-02T03:20:05.000Z")            # opened late: Silo added 6 minutes
+        self.assertEqual(d.left(now=1100), 800 + 360)
+
+    def test_a_wrong_clock_on_the_tv_does_not_matter(self):
+        # Only the change in Silo's expires_at counts, not its clock.
+        d = signin.CodeDeadline(900, now=5)
+        d.update("1999-01-01T00:00:00Z")
+        d.update("1999-01-01T00:05:00Z")
+        self.assertEqual(d.left(now=5), 900 + 300)
+
+    def test_missing_or_odd_values_are_ignored(self):
+        d = signin.CodeDeadline(900, now=0)
+        d.update(None)
+        d.update("soon")
+        self.assertEqual(d.left(now=0), 900)
+        self.assertEqual(d.left(now=2000), 0)
 
 
 if __name__ == "__main__":
