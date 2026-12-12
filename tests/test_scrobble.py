@@ -136,6 +136,16 @@ class Sending(Base):
         with open(icon, "rb") as fh:                                     # Trakt's logo, as shipped
             self.assertEqual(fh.read(8), b"\x89PNG\r\n\x1a\n")
 
+    def test_other_toasts_carry_granarys_icon(self):
+        import xbmcgui
+        from granary import kodiutils as ku
+        del xbmcgui.NOTIFICATIONS[:]
+        ku.notify("Signed out")
+        ku.error("Something went wrong")
+        icon = os.path.join(HERE, "..", "plugin.video.granary", "resources", "media", "icon.png")
+        self.assertEqual(os.path.normpath(xbmcgui.NOTIFICATIONS[0][0]), os.path.normpath(icon))
+        self.assertEqual(xbmcgui.NOTIFICATIONS[1][0], xbmcgui.NOTIFICATION_ERROR)
+
     def test_already_scrobbled_is_fine(self):
         fake_trakt.STATE.conflict = True
         self.s.stop(scrobble.info_from_detail(FILM), 95.0)
