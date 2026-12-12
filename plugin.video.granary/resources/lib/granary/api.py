@@ -146,12 +146,18 @@ class SiloClient(object):
             return self.server + API + url
         return self.server + API + "/" + url
 
-    def auth_headers(self, profile=True):
+    def auth_headers(self, profile=True, acting=None):
+        """acting=(profile_id, profile_token): send as that profile for this
+        one call (the household manager, for parental controls)."""
         h = {}
         tok = self.state.get("access_token")
         if tok:
             h["Authorization"] = "Bearer " + tok
-        if profile and self.state.get("profile_id"):
+        if acting:
+            h["X-Profile-Id"] = acting[0]
+            if acting[1]:
+                h["X-Profile-Token"] = acting[1]
+        elif profile and self.state.get("profile_id"):
             h["X-Profile-Id"] = self.state.get("profile_id")
             if self.state.get("profile_token"):
                 h["X-Profile-Token"] = self.state.get("profile_token")
@@ -208,7 +214,7 @@ class SiloClient(object):
             raise SiloError(status, code, detail)
         return payload
 
-    def call(self, method, path, params=None, body=None, profile=True, auth=True):
+    def call(self, method, path, params=None, body=None, profile=True, auth=True, acting=None):
         if not auth:
             return self._raw(method, path, params, body)
         if not self.state.signed_in:
@@ -216,7 +222,7 @@ class SiloClient(object):
         if self._expiring():
             self.refresh()
         try:
-            return self._raw(method, path, params, body, self.auth_headers(profile))
+            return self._raw(method, path, params, body, self.auth_headers(profile, acting))
         except SiloError as exc:
             if exc.status != 401:
                 raise
@@ -225,7 +231,7 @@ class SiloClient(object):
             self.state.load()
             if self.state.get("access_token") == before:
                 self.refresh()
-            return self._raw(method, path, params, body, self.auth_headers(profile))
+            return self._raw(method, path, params, body, self.auth_headers(profile, acting))
 
     def get(self, path, **params):
         return self.call("GET", path, params=params)
@@ -327,7 +333,18 @@ class SiloClient(object):
 
     # ---------------------------------------------------------------- profiles
     def profiles(self):
-        return (self.call("GET", "/profiles", profile=False) or {}).get("items", [])
+        return self.profile_list().get("items", [])
+
+    def profile_list(self):
+        """The whole answer: items plus what the server supports
+        (max_advisory_age_supported, require_advisory_age_supported)."""
+        return self.call("GET", "/profiles", profile=False) or {}
+
+    def update_profile(self, profile_id, changes, manager_id, manager_token=None):
+        """Change a profile's limits. Silo takes this only from the household
+        manager (the account's primary profile, with its PIN token if it has one)."""
+        return self.call("PATCH", "/profiles/%s" % q(profile_id), body=changes,
+                         acting=(manager_id, manager_token))
 
     def verify_pin(self, profile_id, pin):
         return self.call("POST", "/profiles/%s/verify-pin" % q(profile_id), body={"pin": pin}, profile=False)

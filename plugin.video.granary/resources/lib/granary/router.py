@@ -641,6 +641,11 @@ def trakt_dialog(ctx, action):
     except trakt.TraktError as exc:
         ku.error(exc.friendly)
 
+PARENTAL_DIALOGS = ("parental_limits", "parental_pin", "parental_home")
+
+# With a parental PIN set, these ask for it first.
+PIN_GUARDED = {"login": "sign in", "logout": "sign out", "server": "switch servers"}
+
 NO_LISTING = ("play", "play_download", "favorite", "watchlist_set", "watched")
 
 
@@ -652,7 +657,7 @@ def run(argv):
     # Menu entries that open dialogs: close the (empty) listing first.
     if action in ("login", "logout", "profile", "settings", "sort", "report", "debug_off",
                   "check_updates", "calendar_filter", "download", "download_delete", "server",
-                  "menu_hide", "menu_restore") + TRAKT_DIALOGS:
+                  "menu_hide", "menu_restore") + TRAKT_DIALOGS + PARENTAL_DIALOGS:
         _end_if_listing(ctx)
         try:
             dialog_action(ctx, action)
@@ -696,6 +701,15 @@ def dialog_action(ctx, action):
     """The menu entries and Settings buttons that open dialogs."""
     if action in TRAKT_DIALOGS:
         return trakt_dialog(ctx, action)
+    from granary import parental
+    if action in PIN_GUARDED and not parental.check_pin(PIN_GUARDED[action]):
+        return
+    if action == "parental_limits":
+        return parental.set_limits()
+    if action == "parental_pin":
+        return parental.manage_pin()
+    if action == "parental_home":
+        return parental.choose_home()
     if action == "report":
         from granary import report
         report.run()

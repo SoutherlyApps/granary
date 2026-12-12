@@ -8,6 +8,7 @@ import xbmc
 import xbmcgui
 
 from granary import kodiutils as ku
+from granary import parental
 from granary.api import SiloClient, SiloError, normalise_server_url
 
 
@@ -198,7 +199,9 @@ def choose_profile(client, force=False):
         bits = []
         if p.get("has_pin"):
             bits.append("PIN")
-        if p.get("is_child"):
+        if parental.is_limited(p):
+            bits.append("limited: " + parental.limits_text(p))
+        elif p.get("is_child"):
             bits.append("Kids")
         if p.get("id") == client.state.get("profile_id"):
             bits.append("current")
@@ -210,6 +213,8 @@ def choose_profile(client, force=False):
     if idx < 0:
         return False
     prof = profiles[idx]
+    if not parental.may_open(prof):
+        return False
     token = None
     if prof.get("has_pin"):
         pin = xbmcgui.Dialog().input("PIN for %s" % prof.get("name"), type=xbmcgui.INPUT_NUMERIC,

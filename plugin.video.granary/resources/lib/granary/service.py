@@ -649,6 +649,11 @@ def library_upkeep(player, monitor):
 
 def run():
     ku.log("service started (v%s)" % ku.version())
+    try:
+        from granary import parental
+        parental.apply_home()
+    except Exception as exc:  # noqa: BLE001 - never let this stop the service
+        ku.log("parental start-up profile failed: %s" % exc)
     monitor = xbmc.Monitor()
     player = GranaryPlayer()
     from granary import downloads
