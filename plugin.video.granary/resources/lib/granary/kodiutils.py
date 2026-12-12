@@ -155,8 +155,9 @@ def jsonrpc(method, **params):
         return None
 
 
-def notify(msg, icon=xbmcgui.NOTIFICATION_INFO, ms=4000):
-    xbmcgui.Dialog().notification(NAME, msg, icon, ms)
+def notify(msg, icon=None, ms=4000):
+    """A toast with Granary's own icon (errors keep Kodi's error icon: error())."""
+    xbmcgui.Dialog().notification(NAME, msg, icon or media_path("icon.png"), ms)
 
 
 def trakt_notify(msg, ms=4000):
