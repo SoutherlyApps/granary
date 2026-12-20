@@ -210,7 +210,8 @@ def shows_menu(ctx):
 
 
 SECTION_ICONS = {"continue_watching": "continue", "next_up": "nextup", "recently_added": "recent",
-                 "new_to_library": "recent", "favorites": "favorites", "watchlist": "watchlist", "genre": "genres"}
+                 "new_to_library": "recent", "favorites": "favorites", "watchlist": "watchlist", "genre": "genres",
+                 "collection_posters": "DefaultSets.png"}
 
 
 def home(ctx):
@@ -230,7 +231,25 @@ def home(ctx):
 def section(ctx):
     data = ctx.client.home_section_items(ctx.p("id"), item_limit=100, image_size=ku.image_size())
     lst = data.get("items") or []
-    _finish(ctx, _entries(ctx, lst), _content_for(lst), category=ctx.p("title") or data.get("title"))
+    title = ctx.p("title") or data.get("title")
+    if not lst and data.get("collections"):
+        # A row of collections (Silo: Settings > Home Screen, custom rows): one folder each.
+        entries = [_collection_entry(ctx, c) for c in data["collections"]]
+        return _finish(ctx, entries, "videos", category=title)
+    _finish(ctx, _entries(ctx, lst), _content_for(lst), category=title)
+
+
+def _collection_entry(ctx, coll):
+    """A Silo collection (yours or the server's) that opens its titles."""
+    n = coll.get("item_count")
+    plot = ("1 title" if n == 1 else "%d titles" % n) if n is not None else None
+    source = "library_collection" if coll.get("source") == "library" else "user_collection"
+    entry = items.folder_item(coll.get("title") or "Collection", "catalog", "DefaultSets.png", plot,
+                              source=source, collection_id=coll["id"])
+    if coll.get("poster_url"):
+        poster = ctx.client.absolute(coll["poster_url"])
+        entry[1].setArt({"thumb": poster, "poster": poster, "icon": poster})
+    return entry
 
 
 def section_type(ctx):
