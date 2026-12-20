@@ -432,6 +432,11 @@
                     <default>true</default>
                     <control type="toggle"/>
                 </setting>
+                <setting id="menu_nextup" type="boolean" label="30524">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
                 <setting id="menu_movies" type="boolean" label="30512">
                     <level>0</level>
                     <default>true</default>
