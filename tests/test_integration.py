@@ -98,6 +98,18 @@ def admin_call(method, path, body=None, token=None, profile=None):
         return json.loads(raw) if raw else None
 
 
+def delete_with_etag(path, token=None, profile=None):
+    """DELETE a resource that wants If-Match (collections): read its ETag first."""
+    hdrs = {"Authorization": "Bearer " + token}
+    if profile:
+        hdrs["X-Profile-Id"] = profile
+    with request.urlopen(request.Request(URL + "/api/v2" + path, headers=hdrs)) as r:
+        etag = r.headers.get("ETag")
+    hdrs["If-Match"] = etag
+    with request.urlopen(request.Request(URL + "/api/v2" + path, method="DELETE", headers=hdrs)) as r:
+        return r.status
+
+
 def raw_login():
     req = request.Request(URL + "/api/v2/auth/login", method="POST", headers={"Content-Type": "application/json"},
                           data=json.dumps({"username": USER, "password": PASS}).encode())
@@ -1725,6 +1737,46 @@ class GranaryEndToEnd(unittest.TestCase):
         self.assertNotIn("Next Up", labels())                       # and gone from the main menu
         run("section_type", type="next_up")                         # TV Shows > Next Up still works:
         self.assertTrue(set(labels()) <= set(nxt))                  # never a half-watched episode
+
+    def test_62_custom_home_rows(self):
+        """Rows a profile adds in Silo (Settings > Home Screen): a filter row and a row of collections."""
+        import uuid
+        kw = dict(token=self.token, profile=self.profile)
+        coll = admin_call("POST", "/collections", {"name": "Granary Picks", "collection_type": "manual"}, **kw)
+        try:
+            for n, item in enumerate(("movie-tmdb-900002", "movie-tmdb-900004")):
+                admin_call("PUT", "/collections/%s/items/%s" % (coll["id"], item), {"position": n}, **kw)
+            admin_call("PUT", "/profile/sections?scope=home", {"overrides": [
+                {"id": str(uuid.uuid4()), "is_user_added": True, "user_section_type": "custom_filter",
+                 "user_title": "Drama picks", "user_config": {"filter": {"groups": [
+                     {"match": "all", "rules": [{"field": "genre", "op": "contains", "value": "Drama"}]}]}}},
+                {"id": str(uuid.uuid4()), "is_user_added": True, "user_section_type": "collection_posters",
+                 "user_title": "My collections",
+                 "user_config": {"collections": [{"user_collection_id": coll["id"]}]}},
+            ]}, **kw)
+            run("home")
+            self.assertIn("Drama picks", labels())
+            self.assertIn("My collections", labels())
+            url, _, _ = find("Drama picks")
+            run(**params_of(url))
+            self.assertTrue(labels())                                # titles, straight away
+            run("home")
+            url, _, _ = find("My collections")
+            run(**params_of(url))
+            self.assertEqual(labels(), ["Granary Picks"])             # one folder per collection
+            url, li, folder = find("Granary Picks")
+            self.assertTrue(folder)
+            self.assertEqual(li.tag.data.get("plot"), "2 titles")
+            # Silo's poster collage once it has made one, Kodi's collection icon until then.
+            thumb = li.art["thumb"]
+            self.assertTrue(thumb == "DefaultSets.png" or "/api/v2/artwork/" in thumb, thumb)
+            run(**params_of(url))
+            self.assertEqual(sorted(labels()), ["Another Film (2019)", "Multi Track Film (2018)"])
+        finally:
+            admin_call("PUT", "/profile/sections?scope=home", {"overrides": []}, **kw)
+            delete_with_etag("/collections/" + coll["id"], **kw)
+        run("home")
+        self.assertNotIn("My collections", labels())
 
     def test_99_sign_out(self):
         answer(True)

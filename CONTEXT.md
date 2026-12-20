@@ -38,7 +38,16 @@ Status: see `HANDOVER.md` for the current version and open items. In use on an N
 - **Sorting personal lists:** `GET /watchlist` and `/favorites` only page newest-first. Granary lists them via `GET /catalog?source=watchlist|favorites&sort=...`. Allowed sorts: `added_at`, `title`, `release_date`, `year`, `runtime` (prefix `-` for descending). `rating` and `random` are refused with a 422.
 - **Unwatched filter:** `groups=[{"match":"all","rules":[{"field":"watched","op":"is","value":false}]}]`. The `status` query parameter is the *metadata match* state, not watched.
 - **The Watchlist hides fully-watched series** (server-side, by design).
-- **Next Up** is merged into Continue Watching unless the profile's `ui.next_up_mode` is separate. Granary handles both.
+- **Next Up** is merged into Continue Watching unless the profile's `ui.next_up_mode` is separate (Silo web: Settings > Home Screen > Next up episodes). Separate adds a Home row `system-next-up` (`section_type` `next_up`) after Continue Watching.
+  - Granary reads the mode with `GET /settings/values/effective?keys=ui.next_up_mode`. The main-menu Next Up entry shows only when it is `separate` (1.7.0).
+  - There is no standalone Next Up list in `/api/v2` (only the Jellyfin-compatible `/Shows/NextUp`). In combined mode TV Shows > Next Up picks the episodes out of Continue Watching and leaves out half-watched ones. Combined keeps one card per show and a half-watched episode wins, so that list can miss shows.
+  - Tests set it with `PUT /settings/values/ui.next_up_mode?scope=profile {"value":"separate"}` and reset it with `DELETE` on the same path.
+- **Custom Home rows** (Silo web: Settings > Home Screen, per profile; `PUT /profile/sections?scope=home {"overrides":[...]}`).
+  - Filter rows (`custom_filter`) come back with `items` like any other row.
+  - Rows of collections (`collection_posters`) have `items: []` and a `collections[]` list (`id`, `source` `user`|`library`, `title`, `poster_url`, `item_count`). Granary shows a folder per collection that opens `GET /catalog?source=user_collection|library_collection&collection_id=ID` (1.7.0). `/collections/{id}/items` only has thin rows, so the catalog is used for full cards.
+  - A new collection has no `poster_url` until Silo makes its collage; Granary uses Kodi's `DefaultSets.png` until then.
+  - Deleting a collection needs `If-Match` with the ETag from a GET (428 otherwise).
+  - Library pages' own rows and collections (`/library/{id}/sections`, `/library/{id}/collections`) are not used: Granary's Libraries menu goes straight to an A–Z catalog.
 - **Kodi "GetDirectory failed" log lines** when menu entries open dialogs (Sign in, Settings, Switch profile) are expected. These folder items end the listing with `succeeded=False`.
 
 ## Trakt logo (scrobble toasts)
