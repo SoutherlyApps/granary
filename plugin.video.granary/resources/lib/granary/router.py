@@ -92,7 +92,7 @@ def _entries(ctx, item_list, show_series=True):
 
 # ------------------------------------------------------------------ menus
 # Main menu entries that can be hidden (Settings never is), with their names.
-MENU_KEYS = [("home", "Home"), ("continue", "Continue Watching"), ("movies", "Movies"), ("tvshows", "TV Shows"),
+MENU_KEYS = [("home", "Home"), ("continue", "Continue Watching"), ("nextup", "Next Up"), ("movies", "Movies"), ("tvshows", "TV Shows"),
              ("favorites", "Favorites"), ("watchlist", "Watchlist"), ("calendar", "Calendar"), ("trakt", "Trakt"),
              ("libraries", "Libraries"), ("search", "Search"), ("downloads", "Downloads"),
              ("server", "Switch server"), ("profile", "Switch profile"), ("report", "Report a problem")]
@@ -134,8 +134,16 @@ def root(ctx):
         ("home", items.folder_item("Home", "home", "DefaultAddonVideo.png", "Your Silo home rows.")),
         ("continue", items.folder_item(
             "Continue Watching", "section_type", "DefaultInProgressShows.png",
-            "Resume what you started, plus the next episodes of shows you are watching.",
+            "What you're in the middle of. It also has the next episodes of your shows, unless Next Up is "
+            "its own row in Silo (Settings > Home Screen > Next up episodes).",
             type="continue_watching")),
+    ]
+    if ku.setting_bool("menu_nextup", True) and ctx.client.next_up_separate():
+        # Only when Next Up is its own row in Silo; otherwise it lives in Continue Watching.
+        menu.append(("nextup", items.folder_item(
+            "Next Up", "section_type", "nextup",
+            "The next episode of each show you're watching.", type="next_up")))
+    menu += [
         ("movies", items.folder_item("Movies", "movies_menu", "DefaultMovies.png")),
         ("tvshows", items.folder_item("TV Shows", "shows_menu", "DefaultTVShows.png")),
         ("favorites", items.folder_item("Favorites", "favorites", "DefaultFavourites.png", "Your Silo Favorites.")),
@@ -239,7 +247,9 @@ def section_type(ctx):
         cw = [s for s in sections if s.get("section_type") == "continue_watching"]
         if cw:
             data = ctx.client.home_section_items(cw[0]["id"], item_limit=100, image_size=ku.image_size())
-            eps = [i for i in data.get("items") or [] if i.get("type") == "episode"]
+            # Leave out half-watched episodes: they are Continue Watching, not Next Up.
+            eps = [i for i in data.get("items") or [] if i.get("type") == "episode"
+                   and not items.state_of(i)["position"]]
             return _finish(ctx, _entries(ctx, eps), "episodes", category="Next Up")
     if want == "continue_watching":
         # Fallback: the in-progress list.

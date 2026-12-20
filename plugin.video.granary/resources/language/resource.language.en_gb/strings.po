@@ -633,3 +633,7 @@ msgstr ""
 msgctxt "#30706"
 msgid "With a parental PIN set, Granary goes back to this limited profile every time Kodi starts, so a grown-up's profile isn't left open."
 msgstr ""
+
+msgctxt "#30524"
+msgid "Next Up"
+msgstr ""

@@ -58,6 +58,10 @@ def _first(*values):
     return None
 
 
+def state_of(item):
+    return _state(item)
+
+
 def _state(item):
     us = item.get("user_state") or {}
     ud = item.get("user_data") or {}

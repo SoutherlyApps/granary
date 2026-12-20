@@ -360,6 +360,15 @@ class SiloClient(object):
     def home_section_items(self, section_id, item_limit=100, image_size="medium"):
         return self.get("/home/sections/%s/items" % q(section_id), item_limit=item_limit, image_size=image_size) or {}
 
+    def next_up_separate(self):
+        """True when the profile has Silo's Next Up as its own Home row (Settings > Home Screen)."""
+        try:
+            got = self.get("/settings/values/effective", keys="ui.next_up_mode") or {}
+        except SiloError:
+            return False
+        return any(i.get("key") == "ui.next_up_mode" and i.get("value") == "separate"
+                   for i in got.get("items") or [])
+
     def libraries(self):
         return (self.get("/user/libraries") or {}).get("items", [])
 

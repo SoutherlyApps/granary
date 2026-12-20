@@ -147,7 +147,9 @@ class GranaryEndToEnd(unittest.TestCase):
         self.assertTrue(st.signed_in)
         self.assertEqual(st.get("profile_id"), self.profile)
         run()
-        for want in ("Home", "Continue Watching", "Movies", "TV Shows", "Favorites", "Watchlist", "Search"):
+        self.assertNotIn("Next Up", labels())      # only when Next Up is its own row in Silo (test_61)
+        for want in ("Home", "Continue Watching", "Movies", "TV Shows", "Favorites", "Watchlist",
+                     "Search"):
             self.assertIn(want, labels())
 
     def test_02_movies_catalog(self):
@@ -1698,6 +1700,31 @@ class GranaryEndToEnd(unittest.TestCase):
             parental.set_home(None)
             ku.state().update(profile_id=prim)
             admin_call("DELETE", "/profiles/" + kid, token=self.token, profile=prim)
+
+    def test_61_next_up_as_its_own_row(self):
+        mode = "/settings/values/ui.next_up_mode?scope=profile"
+        admin_call("PUT", mode, {"value": "separate"}, token=self.token, profile=self.profile)
+        try:
+            run("home")
+            self.assertIn("Next Up", labels())
+            url, _, _ = find("Next Up")
+            self.assertEqual(params_of(url)["id"], "system-next-up")
+            run()
+            self.assertIn("Next Up", labels())                       # main menu entry
+            run("section_type", type="next_up")
+            nxt = labels()
+            run("section_type", type="continue_watching")
+            cw = labels()
+            self.assertTrue(nxt)
+            self.assertFalse(set(nxt) & set(cw))                    # each episode in one row only
+        finally:
+            admin_call("DELETE", mode, token=self.token, profile=self.profile)
+        run("home")
+        self.assertNotIn("Next Up", labels())                       # back with Continue Watching
+        run()
+        self.assertNotIn("Next Up", labels())                       # and gone from the main menu
+        run("section_type", type="next_up")                         # TV Shows > Next Up still works:
+        self.assertTrue(set(labels()) <= set(nxt))                  # never a half-watched episode
 
     def test_99_sign_out(self):
         answer(True)
