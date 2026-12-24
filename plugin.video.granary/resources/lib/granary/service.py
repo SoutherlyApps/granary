@@ -647,6 +647,32 @@ def library_upkeep(player, monitor):
         ku.log("library index upkeep failed: %s" % exc)
 
 
+def check_sqlite():
+    """One line in the log on whether this Kodi's Python can keep an SQLite
+    database in Granary's folder: a report from each kind of device settles
+    whether the library index can move to one."""
+    import os
+    path = os.path.join(ku.profile_dir(), "sqlite_check.db")
+    try:
+        import sqlite3
+        for step in ("CREATE TABLE t (a)", "INSERT INTO t VALUES (1)", "SELECT a FROM t"):
+            db = sqlite3.connect(path, timeout=2)
+            try:
+                with db:
+                    got = db.execute(step).fetchall()
+            finally:
+                db.close()
+        ku.log("sqlite check: %s, version %s" % ("ok" if got == [(1,)] else "wrong answer", sqlite3.sqlite_version))
+    except Exception as exc:  # noqa: BLE001 - only a check
+        ku.log("sqlite check: failed: %s: %s" % (type(exc).__name__, exc))
+    finally:
+        for name in (path, path + "-journal"):
+            try:
+                os.remove(name)
+            except OSError:
+                pass
+
+
 def run():
     ku.log("service started (v%s)" % ku.version())
     try:
@@ -670,6 +696,7 @@ def run():
             upkeep.start()
         if debug_check_at and time.time() >= debug_check_at:
             debug_check_at = None
+            check_sqlite()
             try:
                 from granary import report
                 report.enforce_debug_off()

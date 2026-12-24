@@ -18,9 +18,26 @@ HOME = xbmcgui.Window(10000)
 PENDING_PROP = "granary.pending_playback"
 
 
+_held = None
+
+
 def addon():
     # Re-read so settings changed in the dialog are seen by the service.
-    return xbmcaddon.Addon(ADDON_ID)
+    return _held or xbmcaddon.Addon(ADDON_ID)
+
+
+def hold_settings():
+    """Read the settings once and keep them until release_settings(). Kodi
+    parses the whole settings file for every new Addon object, and a list
+    asks for a few settings per title. For building one list only: settings
+    changed in Kodi's dialog meanwhile aren't seen."""
+    global _held
+    _held = xbmcaddon.Addon(ADDON_ID)
+
+
+def release_settings():
+    global _held
+    _held = None
 
 
 def version():

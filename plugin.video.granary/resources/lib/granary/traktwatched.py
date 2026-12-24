@@ -82,7 +82,7 @@ def load_history(tc, log=ku.log, fresh=False):
             cached = dict(data, stamp=stamp, checked=time.time())
             log("trakt watched: %d films, %d series" % (len(data["movies"]), len(data["shows"])))
         with open(path + ".tmp", "w") as fh:
-            json.dump(cached, fh)
+            fh.write(json.dumps(cached))        # dumps: see library._write
         os.replace(path + ".tmp", path)
     except (trakt.TraktError, trakt.NotConfigured, IOError, OSError) as exc:
         log("trakt watched not refreshed: %s" % exc, xbmc.LOGWARNING)
@@ -179,7 +179,7 @@ class Marker(object):
                                                          for r in rows}}
                     stored[tid] = got
                     with open(path + ".tmp", "w") as fh:
-                        json.dump(stored, fh)
+                        fh.write(json.dumps(stored))
                     os.replace(path + ".tmp", path)
                 except (trakt.TraktError, IOError, OSError) as exc:
                     ku.log("trakt seasons of %s not read: %s" % (tid, exc), xbmc.LOGWARNING)

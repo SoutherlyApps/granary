@@ -7,9 +7,11 @@ add-on's profile folder. The plugin and the background service both read it,
 so a token refresh in one is picked up by the other.
 """
 
+import gzip
 import json
 import os
 import ssl
+import zlib
 import time
 import uuid
 from urllib import error as urlerror
@@ -37,6 +39,20 @@ class SiloError(Exception):
         if self.status == 403 and self.code == "profile_verification_required":
             return "This profile needs its PIN."
         return self.detail or self.code or ("Server error %s" % self.status)
+
+
+_default_ctx = None
+
+
+def default_context():
+    """The usual certificate checks, set up once: Python otherwise loads every
+    trusted certificate again for each https request."""
+    global _default_ctx
+    if _default_ctx is None:
+        ctx = ssl.create_default_context()
+        ctx.set_alpn_protocols(["http/1.1"])     # as http.client does for its own
+        _default_ctx = ctx
+    return _default_ctx
 
 
 class NotSignedIn(SiloError):
@@ -122,13 +138,20 @@ class SiloClient(object):
         self.last_headers = {}   # response headers of the last API call (CDN check)
         self.log = log or (lambda msg: None)
         self.device_name = device_name
-        self._ctx = None
+        self._verify = verify_ssl
+        self._own_ctx = None
         if not verify_ssl:
-            self._ctx = ssl.create_default_context()
-            self._ctx.check_hostname = False
-            self._ctx.verify_mode = ssl.CERT_NONE
+            self._own_ctx = ssl.create_default_context()
+            self._own_ctx.check_hostname = False
+            self._own_ctx.verify_mode = ssl.CERT_NONE
 
     # ---------------------------------------------------------------- basics
+    @property
+    def _ctx(self):
+        if not self._verify:
+            return self._own_ctx
+        return default_context() if self.server.startswith("https://") else None
+
     @property
     def server(self):
         return self.state.get("server_url", "")
@@ -172,6 +195,7 @@ class SiloClient(object):
         data = None
         hdrs = {
             "Accept": "application/json",
+            "Accept-Encoding": "gzip",
             "User-Agent": USER_AGENT,
             "X-Silo-Device-Id": self.state.get("device_id"),
             "X-Silo-Device-Name": self.device_name,
@@ -195,6 +219,11 @@ class SiloClient(object):
             self.last_headers = dict(exc.headers.items()) if exc.headers else {}
         except (urlerror.URLError, OSError) as exc:
             raise SiloError(0, "network", str(getattr(exc, "reason", exc)))
+        if raw[:2] == b"\x1f\x8b":            # gzip (JSON never starts like this)
+            try:
+                raw = gzip.decompress(raw)
+            except (OSError, EOFError, zlib.error) as exc:
+                raise SiloError(0, "network", "incomplete answer: %s" % exc)
         payload = None
         if raw:
             try:

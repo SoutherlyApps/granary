@@ -394,17 +394,32 @@ def library_collections(ctx):
     _finish(ctx, entries, "videos", category="%s - Collections" % title if title else "Collections")
 
 
+def together(client, *calls):
+    """The answers of independent reads from Silo, asked at the same time."""
+    if client._expiring():
+        client.refresh()        # once, before the parallel requests
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=len(calls)) as pool:
+        return [f.result() for f in [pool.submit(c) for c in calls]]
+
+
+def _series(client, sid, size):
+    """A show's details, or {} when they can't be read."""
+    try:
+        return client.item(sid, image_size=size)
+    except SiloError:
+        return {}
+
+
 def seasons(ctx):
     sid = ctx.p("id")
-    lst = ctx.client.seasons(sid, image_size=ku.image_size())
+    size = ku.image_size()
+    lst = ctx.client.seasons(sid, image_size=size)
     if len(lst) == 1 and lst[0].get("season_number") is not None:
         ctx.params.update(series=sid, season=str(lst[0]["season_number"]))
         return episodes(ctx)
-    try:
-        series = ctx.client.item(sid, image_size=ku.image_size())
-    except SiloError:
-        series = {}
-    averages = season_ratings(ctx.client, sid, lst)
+    averages, series = together(ctx.client, lambda: season_ratings(ctx.client, sid, lst),
+                                lambda: _series(ctx.client, sid, size))
     for s in lst:
         s["type"] = "season"
         s["series_id"] = sid
@@ -451,11 +466,9 @@ def season_ratings(client, sid, seasons, workers=6):
 
 def episodes(ctx):
     sid, season = ctx.p("series"), ctx.p("season")
-    lst = ctx.client.episodes(sid, season, image_size=ku.image_size())
-    try:
-        series = ctx.client.item(sid, image_size=ku.image_size())
-    except SiloError:
-        series = {}
+    size = ku.image_size()
+    lst, series = together(ctx.client, lambda: ctx.client.episodes(sid, season, image_size=size),
+                           lambda: _series(ctx.client, sid, size))
     for e in lst:
         e["type"] = "episode"
         e.setdefault("series_id", sid)
@@ -730,6 +743,14 @@ NO_LISTING = ("play", "play_download", "favorite", "watchlist_set", "watched")
 
 
 def run(argv):
+    ku.hold_settings()
+    try:
+        _run(argv)
+    finally:
+        ku.release_settings()
+
+
+def _run(argv):
     ctx = Ctx(argv)
     action = ctx.p("action")
     ku.debug("route %s %s" % (action, ctx.params))
@@ -738,6 +759,7 @@ def run(argv):
     if action in ("login", "logout", "profile", "settings", "sort", "report", "debug_off",
                   "check_updates", "calendar_filter", "download", "download_delete", "server",
                   "menu_hide", "menu_restore") + TRAKT_DIALOGS + PARENTAL_DIALOGS:
+        ku.release_settings()       # these can wait on the viewer, and change settings
         _end_if_listing(ctx)
         try:
             dialog_action(ctx, action)
@@ -747,6 +769,8 @@ def run(argv):
                 ku.reopen_settings(int(back))     # started from a Settings button: back there
         return
 
+    if action in NO_LISTING:
+        ku.release_settings()
     try:
         if action in ("favorite", "watched"):
             return set_flag(ctx, action)
@@ -755,10 +779,12 @@ def run(argv):
         if action not in (None, "root") and not ctx.client.state.signed_in:
             raise NotSignedIn()
         if ctx.client.state.signed_in and not ctx.client.state.has_profile and action not in (None, "root"):
+            ku.release_settings()
             if not signin.choose_profile(ctx.client):
                 raise NotSignedIn()
         ROUTES.get(action, root)(ctx)
     except NotSignedIn:
+        ku.release_settings()
         ku.notify("Please sign in to Silo")
         if action == "play":
             xbmcplugin.setResolvedUrl(ctx.handle, False, xbmcgui.ListItem(offscreen=True))
