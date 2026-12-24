@@ -29,24 +29,25 @@ Already installed Granary from a zip file? Do steps 1-4 once. Kodi says the manu
 1. Open Granary and choose **Sign in to Silo**.
 2. Enter your server address: the same one you use for the Silo web app, e.g. `http://192.168.1.20:8090` or `https://silo.example.com`.
 3. Choose how to sign in:
-   - **With a code.** The TV shows a QR code: scan it with your phone's camera and the approval page opens with the code already filled in; check the two words it shows match the TV's, and approve. No QR scanner? Open `<server>/activate` and type the 8-digit code shown beside it. No typing passwords on the remote.
-   - **With username and password.**
+   - **Sign in with a code.** The TV shows a QR code: scan it with your phone's camera and the approval page opens with the code already filled in; check the two words it shows match the TV's, and approve. No QR scanner? Open `<server>/activate` and type the 8-digit code shown beside it. No typing passwords on the remote.
+   - **Sign in with username and password.**
 4. Pick your profile ("Who's watching?"). Profiles with a PIN ask for it.
 
-The session stays signed in and renews itself. *Switch profile* and *Sign out* are in the main menu and in Settings.
+The session stays signed in and renews itself. *Switch profile* is in the main menu and in **Settings → Server**; *Sign out* is in **Settings → Server**. Setting Granary up for children too? See [Parental controls](#parental-controls).
 
 ## What's in it
 
 | Menu | What it shows |
 |---|---|
-| Home | Your Silo home rows, as configured in Silo |
+| Home | Your Silo home rows, as configured in Silo, including rows of collections (see below) |
 | Continue Watching | In-progress titles plus next episodes (Silo merges Next Up in here by default) |
+| Next Up | The next episode of each show you're watching. Only shown when Next Up is its own row in Silo (see below). |
 | Movies | A-Z, Recently added, Unwatched, Genres |
 | TV Shows | A-Z, Recently added, Next Up, Unwatched, Genres → seasons → episodes |
 | Favorites | Your Silo Favorites |
 | Watchlist | Your Silo Watchlist. Silo itself drops a series once you've watched all of it. |
 | Trakt | Your Trakt watchlist, lists, liked lists and collection, matched against Silo (see below). Shown once Granary has a Trakt app set up. |
-| Calendar | Episodes airing and films coming out, two weeks at a time (*« Earlier* / *Later »*). *Show:* picks Everything, Shows I follow, Favorites, Watchlist, Popular or Trending. |
+| Calendar | Episodes airing and films coming out, two weeks at a time (*« Earlier* / *Later »*). *Show:* picks Everything, Shows I follow, My Favorites, My Watchlist, Popular or Trending. |
 | Libraries | Each Silo video library: its A-Z list, its collections, and the rows of its page in Silo |
 | Search | Movies, shows and episodes |
 | Downloads | Films and episodes saved to this device (only shown when the server allows downloads) |
@@ -55,13 +56,21 @@ The session stays signed in and renews itself. *Switch profile* and *Sign out* a
 
 - *Play edition / version...*: always asks for edition and version, then audio track and subtitles.
 - *Play from beginning* (when there's a resume point).
-- *Add to / Remove from Silo Favorites*.
-- *Add to / Remove from Silo Watchlist*.
+- *Add to / Remove from Silo Favorites* (films, series and episodes).
+- *Add to / Remove from Silo Watchlist* (films and series).
 - *Mark as watched / unwatched*.
 - *Go to series* (on episodes).
 - *Download...* (films and episodes, when the server allows downloads).
 
 Watched ticks, resume points and progress go back to Silo while you watch. The other Silo apps pick up where Kodi left off, and the other way round.
+
+## Home rows, Next Up and collections
+
+What's on **Home** is set in Silo, separately for each profile: open the Silo web app and go to *Settings > Home Screen*. Granary shows the same rows.
+
+- **Next Up.** Normally the next episodes of your shows are mixed into Continue Watching. To keep them apart, set *Next up episodes* to *Separate row* on that Silo page. Granary's main menu then has a **Next Up** entry below Continue Watching, and Continue Watching keeps only what you're partway through. You can hide the entry like any other. *TV Shows > Next Up* is there either way.
+- **Rows of collections.** A collection is a set of titles grouped in Silo, such as all the films in a series. When you add a row of collections to your Home screen in Silo, opening that row in Granary shows a folder for each collection, with its poster and how many titles it has. Open a folder to see its titles.
+- **Rows of filtered titles** that you add in Silo open straight to their titles.
 
 ## Trakt
 
@@ -167,6 +176,30 @@ When Silo knows where a film's or episode's intro, recap or end credits are (its
 
 Changing the address directly under Settings works too: the old server's sign-in is kept, and coming back to it needs no new sign-in. Each playback's `stream source:` log line names the server it used.
 
+## Parental controls
+
+**Settings → Parental controls** limits what children can see. Everything is off until you set it up. The limits belong to Silo profiles, so give each child their own profile in Silo first, then:
+
+1. **Profile limits.** Choose a profile, then the highest rating it may see:
+
+   | Choice | Ratings it covers |
+   |---|---|
+   | No limit | everything |
+   | All ages only | G, TV-G |
+   | Up to 7 | TV-Y7 |
+   | Up to PG | PG, TV-PG |
+   | Up to 13 | PG-13, TV-14, 12A |
+   | Up to 15 | M, MA15+, 15 |
+   | Up to 17 | R, TV-MA |
+
+   If your Silo server supports it, Granary then asks for an age limit based on advice services such as Common Sense Media (5 to 17, or none). When you choose an age it may also ask whether to hide titles that no advice service has rated yet.
+
+   Silo does the hiding itself: in lists, search, Home and Continue Watching, in Granary and in the other Silo apps. With a rating limit set, titles with no rating are hidden too, unless the server's administrator allows them. Only the account's main profile can change limits, so if that profile has a Silo PIN, Granary asks for it.
+2. **Parental PIN.** 4 to 8 digits, for Granary on this device only. Once it's set, Granary asks for it before opening a profile without limits, signing in or out, switching servers, or changing any of these parental controls. A profile that has its own Silo PIN asks for that one instead. Five wrong PINs in a row lock it for 5 minutes. Choose *Parental PIN* again to change it or turn it off; turning it off also clears *Profile when Kodi starts*.
+3. **Profile when Kodi starts** (needs the parental PIN). Granary goes back to the limited profile you choose every time Kodi starts, so a grown-up's profile isn't left open. The list has profiles that have limits and no Silo PIN. *Don't change profile* keeps the last one used. It applies to the server you were on when you chose it.
+
+While a grown-up's profile stays open, anyone can browse and play from it without the PIN, so switch back to the child's profile when you finish watching. The PIN also doesn't lock Kodi itself: someone could still change the server address on Granary's settings page or remove Granary's data. Kodi's own master lock covers that.
+
 ## Downloads
 
 Choose *Download...* in a film's or episode's menu. Granary asks for the version, then the quality (only when the server is allowed to convert), and the first time, a folder: internal storage, a USB drive or a network share. Change it under **Settings → Playback → Downloads**.
@@ -204,7 +237,10 @@ Leave room on the Shield: a 4K original can be 50 GB or more.
 | | Scrobble what you watch to Trakt, Notify when scrobbling | on, off |
 | | Watched mark: green dot / tick / [Seen] | green dot |
 | | Tick titles watched on Trakt | on |
-| Main menu | Show or hide each main menu entry | all shown |
+| Main menu | Show or hide each main menu entry (Next Up also needs its own row in Silo) | all shown |
+| Parental controls | Profile limits | no limits |
+| | Parental PIN | not set |
+| | Profile when Kodi starts (needs the parental PIN) | the last profile used |
 | Help | Debug logging, Report a problem, Check for Granary updates, Turn off Kodi debug logging | off |
 
 ## Widgets for skins
@@ -257,6 +293,7 @@ plugin.video.granary/        the add-on (what goes in the zip)
     player.py     the play flow: edition → version → tracks → resume → start → Kodi
     service.py    background service: progress/stop reports, applies track choices
     signin.py     sign-in by code (QR) or password, profile + PIN
+    parental.py   parental controls: Silo profile limits, the parental PIN, the start-up profile
     qr.py, qrcodegen.py, qrwindow.py   QR codes drawn on the device (Project Nayuki's encoder, MIT) and the sign-in screen
     trakt.py      Trakt client: device-code sign-in, token refresh, lists (no Kodi imports)
     library.py    the Silo library index Trakt lists are matched against (no Kodi imports)
