@@ -8,7 +8,7 @@ A plan, not a commitment. 1.8.1 has the low-risk fixes; this is what was left ou
 | 2 | Trakt watched history in the same database | Up to about 25 to 40 ms on every page with the watched mark | Medium | 1 |
 | 3 | Trakt history refreshed in the background | No wait for Trakt on the first page after 5 minutes | Low to medium | Nothing |
 | 4 | Keep connections to Silo open | One TLS handshake instead of one per title in Trakt lists and the Calendar | Medium | Nothing |
-| 5 | Fewer requests for menus | One request less for the main menu and for Continue Watching | Low, but changes can show late | Andrew's view on the delay |
+| 5 | One request less for Continue Watching | It opens sooner, and is still read fresh every time | Low | Nothing |
 
 ## 1. Library index in SQLite
 
@@ -51,12 +51,14 @@ Python's `urllib` opens a new connection for each request. A page of a Trakt lis
 
 `POST /catalog/items/batch` would be better still, but its cards have no quality or subtitle information, so the CC mark and flags would go.
 
-## 5. Fewer requests for menus
+## 5. One request less for Continue Watching
 
-- The main menu asks Silo every time whether Next Up is its own row. Keeping the answer for 5 minutes saves the request; a change made in Silo would show up to 5 minutes late.
-- Continue Watching reads all Home rows to find the right one, then the row itself. The row's id could be remembered, with today's way as the fallback.
+**Continue Watching and Next Up are always read fresh from Silo, never from a saved copy** (Andrew, 2026-12-24): people pause, change devices and carry on, so what they see has to be current.
+
+Opening Continue Watching reads all Home rows to find the right one, then the row itself. Only the row's id could be remembered; its titles and resume points would still come from Silo each time. If the id no longer works, fall back to today's way.
 
 ## Looked at and dropped
 
 - **Indexing without Trakt:** already avoided. The library is only indexed when someone is signed in to Trakt.
 - **A longer gap between library checks:** since 1.8.1 a check with nothing new is one request and no disk writes.
+- **Keeping the main menu's Next Up answer for 5 minutes:** saves one request, but a change made in Silo would show late.
