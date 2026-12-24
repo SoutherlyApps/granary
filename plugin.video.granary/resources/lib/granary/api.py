@@ -372,6 +372,19 @@ class SiloClient(object):
     def libraries(self):
         return (self.get("/user/libraries") or {}).get("items", [])
 
+    def library_sections(self, library_id, item_limit=20, image_size="small"):
+        """The rows of a library's page that have something in them. Not item_limit=1: Silo takes
+        titles of earlier rows out of some rows, and one left with no cards isn't listed."""
+        return (self.get("/library/%s/sections" % q(library_id), item_limit=item_limit,
+                         image_size=image_size) or {}).get("sections", [])
+
+    def library_section_items(self, library_id, section_id, image_size="medium"):
+        """One row of a library's page. Unlike Home's, it takes no item_limit."""
+        return self.get("/library/%s/sections/%s/items" % (q(library_id), q(section_id)), image_size=image_size) or {}
+
+    def library_collections(self, library_id):
+        return self.get("/library/%s/collections" % q(library_id)) or {}
+
     def catalog(self, **params):
         params.setdefault("image_size", "medium")
         return self.get("/catalog", **params) or {}

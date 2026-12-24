@@ -1,6 +1,6 @@
 # Granary: handover
 
-Read this first in a new session. It covers what Granary is, how to test and release it, the outside services it depends on, the owner's conventions, and what's still open. Last updated 2026-12-20, at **Granary 1.7.0** and **repository add-on 1.0.1**.
+Read this first in a new session. It covers what Granary is, how to test and release it, the outside services it depends on, the owner's conventions, and what's still open. Last updated 2026-12-24, at **Granary 1.8.0** and **repository add-on 1.0.1**.
 
 ## What it is
 
@@ -58,7 +58,7 @@ tests/                           unit + end-to-end tests (see Testing)
 CONTEXT.md                       API decisions and gotchas (see below)
 ```
 
-**`CONTEXT.md`** holds the API decisions and gotchas (editions/versions, direct-play claims, audio and subtitles applied in Kodi, state in `state.json`, sort and filter quirks). It was brought up to date in 1.5.9, and has notes on parental controls (1.6.0), the Trakt logo (1.5.11), Next Up and custom Home rows (1.7.0).
+**`CONTEXT.md`** holds the API decisions and gotchas (editions/versions, direct-play claims, audio and subtitles applied in Kodi, state in `state.json`, sort and filter quirks). It was brought up to date in 1.5.9, and has notes on parental controls (1.6.0), the Trakt logo (1.5.11), Next Up and custom Home rows (1.7.0), and library pages (1.8.0).
 
 ## Release
 
@@ -83,12 +83,12 @@ Never put model identifiers anywhere else: not in code, docs or release notes.
 - **Silo test server:** `sudo tools/silo-test-server.sh`. It builds and starts Silo on `localhost:8080` with sample media, user `tester` / `Granary-Test-2026!`, a non-admin `friend` account, downloads enabled, and Rotten Tomatoes switched on.
   - Fixture ratings: Sample Film is RT 87/92, IMDb 7.8, TMDB 7.25; Another Film is RT 45/30, IMDb 5.1, TMDB 4.95. Sample Show is IMDb 8.4, with its episodes rated.
   - It often dies between turns; start it again. `... stop` shuts it down.
-- **End-to-end tests (49):**
+- **End-to-end tests (50):**
   ```
   GRANARY_TEST_PROFILE=$(mktemp -d) SILO_URL=http://localhost:8080 SILO_USER=tester SILO_PASS='Granary-Test-2026!' python3 -m unittest tests/test_integration.py
   ```
   They use stand-in Kodi modules (`tests/kodistub`); `GRANARY_TEST_PROFILE` keeps them out of any real Kodi profile. Tests that change the tester account (parental limits, a child profile, Next Up mode, custom rows and a collection) put it back afterwards. Trakt tests use `tests/fake_trakt.py` (set `GRANARY_TRAKT_API`, `GRANARY_TRAKT_CLIENT_ID`, `GRANARY_TRAKT_CLIENT_SECRET`).
-- **Unit tests:** `test_playback` (1 skipped without the silo-server source), `test_api`, `test_logclean`, `test_report`, `test_cdn`, `test_trakt`, `test_service`, `test_scrobble`, `test_qr`, `test_parental`. Each runs as `python3 -m unittest tests/<name>.py`. `test_qr` decodes codes when `opencv-python-headless` is installed.
+- **Unit tests:** `test_playback` (1 skipped without the silo-server source), `test_api`, `test_logclean`, `test_report`, `test_cdn`, `test_trakt`, `test_service`, `test_scrobble`, `test_qr`, `test_parental`, `test_library`. Each runs as `python3 -m unittest tests/<name>.py`. `test_qr` decodes codes when `opencv-python-headless` is installed.
 - **Relay tests:** `cd relay && npm install && npm test` (6 tests, fake GitHub, no network).
 - **Real Kodi checks:** `tools/kodi-test.sh` starts a headless Kodi 20 (Ubuntu's package) under `xvfb-run` with Granary linked in from this checkout, JSON-RPC on `localhost:8085` and a PulseAudio null sink (without an audio device Kodi's clock runs freely). `tools/kodi-test.sh signin` signs it in to the Silo test server; `tools/kodi-test.sh rpc Method '{...}'` drives it; run the script again to restart Kodi after changing code. In a fresh container run `apt-get update` first. Useful tricks:
   - **Screenshots:** `tools/kodi-test.sh rpc Input.ExecuteAction '{"action":"screenshot"}'`; the script prints the folder they go to; used to check the parental dialogs and the toast icons.
@@ -141,10 +141,10 @@ It deploys from GitHub `main`. Vercel's **Redeploy** button re-runs the *same* c
 1. **Vercel → granary-report → Settings → Git** should say `SoutherlyApps/granary`, so pushes deploy by themselves. The live version (deployed 2026-12-10 from `7a570b6`) has the current relay code, but no push to `main` since then has made a deployment, so check this before the next relay change.
 2. **Trakt Production app page:** update the links (repo, privacy URL, notice URL) to the SoutherlyApps addresses.
 3. **Cable test on the Shield:** pull the network mid-film. Expect the corner "Connection to Silo lost - reconnecting" bar, then the film carrying on. The 1.2.22 recovery (no Kodi freeze) has only been checked in a desktop Kodi.
-4. **Check 1.6.0 to 1.7.0 on the Shield:** parental controls (limits, PIN, profile at start), the toast icons, Next Up as its own row, and a row of collections, including one of the server's collections (the test server has none). So far: 1.6.x in the test harness and the headless Kodi 20; 1.7.0 in the test harness only.
+4. **Check 1.6.0 to 1.8.0 on the Shield:** parental controls (limits, PIN, profile at start), the toast icons, Next Up as its own row, and a row of collections, including one of the server's collections (the test server has none), and a library's menu with the owner's own rows and collections (posters, speed in a large library). So far: 1.6.x in the test harness and the headless Kodi 20; 1.7.0 in the test harness only; 1.8.0's menus in both, but no playback from them.
 5. **Then tag 2.0.0**, the friends release.
 
-## Session log, 2026-12-11 to 2026-12-20 (1.5.8 to 1.7.0)
+## Session log, 2026-12-11 to 2026-12-24 (1.5.8 to 1.8.0)
 
 - **1.5.8:** fixes from checking Granary's requests against Silo's API: a long pause no longer ends playback (Silo's paused timeout); a session Silo has forgotten is still followed, saved and scrobbled; TV lists show episodes left; playback survives a reinstalled server.
 - **1.5.9 (#8, issue #9):** the sign-in code follows Silo's deadline once the link is opened; editions in Silo's order; no "Granary failed" notice when Kodi updates Granary while starting (the old service exits quietly); the device field in reports on Android.
@@ -155,14 +155,13 @@ It deploys from GitHub `main`. Vercel's **Redeploy** button re-runs the *same* c
 - **1.6.1 (#14):** Granary's icon on its own toasts (`ku.notify`); errors keep Kodi's error icon.
 - **1.7.0 (#15, #16):** a main-menu Next Up entry when the profile has Next Up as its own Silo row; rows of collections open a folder per collection, then its titles. Filter rows already worked.
 - **Move to SoutherlyApps:** the install side is done (Vercel and Trakt are under Open items). Pages deploys from the new repo, releases 1.5.6 onwards are there, and the owner's Shield and Windows Kodi both have repository add-on 1.0.1 (logs in #7 and #9; the Shield updated itself to 1.5.8).
-- **Not built:** the rows and collections on a library's own page in Silo (`/library/{id}/sections`, `/library/{id}/collections`); Granary's Libraries menu goes straight to an A–Z list.
+- **1.8.0 (#19):** a library opens on its own menu: the A–Z list, its collections, and the rows of its page in Silo.
 
 ## Parked ideas
 
 - **Rotten Tomatoes via MDBList:** each user would need their own free key. Not built: mdblist.com was blocked here, so its API couldn't be read or tested.
 - **Changing Trakt from Granary:** add to or remove from the watchlist, ratings.
 - **Request on Silo:** built; it appears once a server enables requests.
-- **Library page rows and collections** (see the session log).
 - **Parental extras the owner turned down for 1.6.0:** locking again automatically, hiding restricted titles until the PIN is entered.
 - **From the README's "Not included" list:**
   - whole-season download;

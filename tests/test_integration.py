@@ -20,7 +20,7 @@ import threading
 import time
 import unittest
 import uuid
-from urllib import request
+from urllib import error, request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.environ.setdefault("GRANARY_TEST_PROFILE", tempfile.mkdtemp(prefix="granary-"))
@@ -228,6 +228,23 @@ class GranaryEndToEnd(unittest.TestCase):
         self.assertIn("Drama", labels())
         run("libraries")
         self.assertEqual(sorted(labels()), ["Movies", "TV Shows"])
+        # A library opens on its own menu: the A-Z list first, then the rows of its page in Silo.
+        url, _, folder = find("Movies")
+        self.assertTrue(folder)
+        run(**params_of(url))
+        self.assertEqual(xbmcplugin.DIR["category"], "Movies")
+        self.assertEqual(labels()[0], "All titles (A-Z)")
+        self.assertIn("Recently Added Movies", labels())
+        self.assertNotIn("Collections", labels())                    # none on the test server
+        row, _, _ = find("Recently Added Movies")
+        url, _, _ = find("All titles (A-Z)")
+        run(**params_of(url))
+        self.assertEqual(labels(), ["Another Film (2019)", "Multi Track Film (2018)", "Pcm Film (2015)",
+                                    "Sample Film (2020)"])
+        run(**params_of(row))
+        self.assertEqual(xbmcplugin.DIR["category"], "Recently Added Movies")
+        self.assertIn("Sample Film (2020)", labels())
+        self.assertNotIn("Sample Show", labels())
 
     def test_05_pagination(self):
         xbmcaddon.SETTINGS["page_size"] = "1"
@@ -1777,6 +1794,55 @@ class GranaryEndToEnd(unittest.TestCase):
             delete_with_etag("/collections/" + coll["id"], **kw)
         run("home")
         self.assertNotIn("My collections", labels())
+
+    def test_63_library_collections(self):
+        """A library's Collections tab: the server's own (grouped or not) and people's own, in Silo's order."""
+        kw = dict(token=self.token, profile=self.profile)
+        libs = admin_call("GET", "/user/libraries", **kw)["items"]
+        movies = next(lib["id"] for lib in libs if lib["name"] == "Movies")
+        made = []
+
+        def make(base, body, *titles):
+            coll = admin_call("POST", base, dict(body, collection_type="manual"), **kw)
+            made.append(base + "/" + coll["id"])
+            for n, item in enumerate(titles):
+                admin_call("PUT", "%s/%s/items/%s" % (base, coll["id"], item), {"position": n}, **kw)
+
+        try:
+            make("/collections", {"name": "Granary Mine", "include_in_server_collections": True}, "movie-tmdb-900004")
+            expected = ["Granary Mine"]
+            try:
+                group = admin_call("POST", "/admin/libraries/%s/collection-groups" % movies,
+                                   {"name": "Granary Group"}, **kw)
+            except error.HTTPError as exc:
+                self.assertEqual(exc.code, 403)                      # not an admin: only their own collection
+                group = None
+            if group:
+                made.append("/admin/collection-groups/" + group["id"])
+                make("/admin/collections", {"title": "Granary Loose", "library_id": movies}, "movie-tmdb-900001")
+                make("/admin/collections", {"title": "Granary Grouped", "library_id": movies, "group_id": group["id"]},
+                     "movie-tmdb-900001", "movie-tmdb-900002")
+                expected += ["Granary Grouped", "Granary Loose"]
+            run("libraries")
+            url, _, _ = find("Movies")
+            run(**params_of(url))
+            self.assertEqual(labels()[:2], ["All titles (A-Z)", "Collections"])
+            tab, _, _ = find("Collections")
+            run(**params_of(tab))
+            self.assertEqual(labels(), expected)
+            url, li, _ = find("Granary Mine")
+            self.assertEqual(li.tag.data.get("plot"), "1 title")
+            run(**params_of(url))
+            self.assertEqual(labels(), ["Multi Track Film (2018)"])
+            if group:
+                run(**params_of(tab))
+                url, li, _ = find("Granary Grouped")
+                self.assertEqual(li.tag.data.get("plot"), "2 titles")
+                run(**params_of(url))
+                self.assertEqual(sorted(labels()), ["Another Film (2019)", "Sample Film (2020)"])
+        finally:
+            for path in reversed(made):
+                delete_with_etag(path, **kw)
 
     def test_99_sign_out(self):
         answer(True)

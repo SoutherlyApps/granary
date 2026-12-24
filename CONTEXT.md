@@ -47,7 +47,11 @@ Status: see `HANDOVER.md` for the current version and open items. In use on an N
   - Rows of collections (`collection_posters`) have `items: []` and a `collections[]` list (`id`, `source` `user`|`library`, `title`, `poster_url`, `item_count`). Granary shows a folder per collection that opens `GET /catalog?source=user_collection|library_collection&collection_id=ID` (1.7.0). `/collections/{id}/items` only has thin rows, so the catalog is used for full cards.
   - A new collection has no `poster_url` until Silo makes its collage; Granary uses Kodi's `DefaultSets.png` until then.
   - Deleting a collection needs `If-Match` with the ETag from a GET (428 otherwise).
-  - Library pages' own rows and collections (`/library/{id}/sections`, `/library/{id}/collections`) are not used: Granary's Libraries menu goes straight to an A–Z catalog.
+- **Library pages** (1.8.0, checked on the test server). A library in the Libraries menu opens its A–Z list, its collections and its rows.
+  - `GET /library/{id}/sections` answers like `/home/sections`: rows with something in them, `collection_posters` rows with `collections[]`. Granary sends `item_limit=20`, not 1: Silo takes titles of earlier rows out of some row types (`avoid_duplicates` recipes), and a row left without cards isn't listed.
+  - `GET /library/{id}/sections/{section_id}/items` refuses `item_limit` (422, unlike Home's); a row answers up to its own limit (100 by default).
+  - `GET /library/{id}/collections` has `groups[]` and `ungrouped`, each with a `sort_order` and `collections[]` cards. The cards have no `source`: the group whose `kind` is `user_collections` holds personal collections (made with `include_in_server_collections`), the rest are the server's. The top-level `collections[]` has only the server's, and is used when there are no groups. Opening one with the wrong `source` gets a 404.
+  - Granary lists the collections in one flat list in Silo's order, without the group names.
 - **Kodi "GetDirectory failed" log lines** when menu entries open dialogs (Sign in, Settings, Switch profile) are expected. These folder items end the listing with `succeeded=False`.
 
 ## Trakt logo (scrobble toasts)
