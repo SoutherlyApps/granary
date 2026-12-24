@@ -64,7 +64,7 @@ CONTEXT.md                       API decisions and gotchas (see below)
 
 1. Bump `version` in `plugin.video.granary/addon.xml`, and prepend a line to `<news>` in the style `1.5.8 - What changed, in user terms. 1.5.7 - ...`.
 2. Run `python3 tools/build_repo.py`. It rebuilds `docs/` and must be committed with the release.
-3. Commit with the trailers below on a `claude/...` branch, push it, and open a PR (`gh api repos/SoutherlyApps/granary/pulls`). Sessions can't push `main`: the owner says "merge", then `gh api -X PUT repos/SoutherlyApps/granary/pulls/N/merge -f merge_method=squash`. Merging a version bump releases it, so only on the owner's go-ahead.
+3. Commit with the trailers below on a `claude/...` branch, push it, and open a PR (`gh api repos/SoutherlyApps/granary/pulls -f title='...' -f head=claude/... -f base=main -F body=@body.md`). Sessions can't push `main`: the owner says "merge", then `gh api -X PUT repos/SoutherlyApps/granary/pulls/N/merge -f merge_method=squash`. Merging a version bump releases it, so only on the owner's go-ahead.
    - Also update this file's version line.
    - Two stacked PRs: after the first is squash-merged the second conflicts. Merge `origin/main` into its branch (no rebase or force-push), retest, push, then merge.
 4. The **Release** workflow runs when `addon.xml` changes and publishes a GitHub release with zips. **Pages** redeploys `docs/`. If the Release job fails with a GitHub HTTP 500, re-run the failed jobs.
