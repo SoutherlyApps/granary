@@ -214,22 +214,26 @@ SECTION_ICONS = {"continue_watching": "continue", "next_up": "nextup", "recently
                  "collection_posters": "DefaultSets.png"}
 
 
+def _row_entries(sections, **params):
+    """A folder per Silo row that has something in it."""
+    return [items.folder_item(s.get("title") or s.get("section_type") or "?", "section",
+                              SECTION_ICONS.get(s.get("section_type"), "home"),
+                              id=s["id"], title=s.get("title"), **params)
+            for s in sections if s.get("total_count") or s.get("items")]
+
+
 def home(ctx):
-    sections = ctx.client.home_sections(item_limit=1, image_size="medium")
-    entries = []
-    for s in sections:
-        if not s.get("total_count") and not s.get("items"):
-            continue
-        entries.append(items.folder_item(s.get("title") or s.get("section_type") or "?", "section",
-                                         SECTION_ICONS.get(s.get("section_type"), "home"),
-                                         id=s["id"], title=s.get("title")))
+    entries = _row_entries(ctx.client.home_sections(item_limit=1, image_size="medium"))
     if not entries:
         entries.append(items.folder_item("Nothing here yet", "home"))
     _finish(ctx, entries, "files", category="Home")
 
 
 def section(ctx):
-    data = ctx.client.home_section_items(ctx.p("id"), item_limit=100, image_size=ku.image_size())
+    if ctx.p("library"):
+        data = ctx.client.library_section_items(ctx.p("library"), ctx.p("id"), image_size=ku.image_size())
+    else:
+        data = ctx.client.home_section_items(ctx.p("id"), item_limit=100, image_size=ku.image_size())
     lst = data.get("items") or []
     title = ctx.p("title") or data.get("title")
     if not lst and data.get("collections"):
@@ -336,12 +340,58 @@ def libraries(ctx):
     for lib in ctx.client.libraries():
         if lib.get("type") not in ("movie", "movies", "tv", "show", "shows", "series", "mixed", "video", None):
             continue
-        li_url, li, folder = items.folder_item(lib.get("name") or "?", "catalog", "DefaultVideoPlaylists.png",
-                                               scope="library", library_id=lib.get("id"), sort="title")
+        li_url, li, folder = items.folder_item(lib.get("name") or "?", "library", "DefaultVideoPlaylists.png",
+                                               id=lib.get("id"), title=lib.get("name"))
         if lib.get("poster_url"):
             li.setArt({"thumb": ctx.client.absolute(lib["poster_url"]), "icon": ctx.client.absolute(lib["poster_url"])})
         entries.append((li_url, li, folder))
     _finish(ctx, entries, "files", category="Libraries")
+
+
+def library_menu(ctx):
+    """One library: its A-Z list, its collections, then the rows of its page in Silo."""
+    lib, title = ctx.p("id"), ctx.p("title")
+    entries = [items.folder_item("All titles (A-Z)", "catalog", "DefaultVideoPlaylists.png",
+                                 scope="library", library_id=lib, sort="title")]
+
+    def collections():
+        found = _library_collections(ctx.client, lib)
+        return [items.folder_item("Collections", "library_collections", "DefaultSets.png",
+                                  id=lib, title=title)] if found else []
+
+    def rows():
+        return _row_entries(ctx.client.library_sections(lib), library=lib)
+
+    for part in (collections, rows):
+        try:
+            entries += part()
+        except NotSignedIn:
+            raise
+        except SiloError as exc:
+            # Leave that part out: the A-Z list stays reachable.
+            ku.log("library %s: no %s: %s" % (lib, part.__name__, exc), xbmc.LOGWARNING)
+    _finish(ctx, entries, "files", category=title)
+
+
+def _library_collections(client, library_id):
+    """The collections on a library's Collections tab, in the order Silo shows them."""
+    tab = client.library_collections(library_id)
+    shelves = list(tab.get("groups") or [])
+    if tab.get("ungrouped"):
+        shelves.append(tab["ungrouped"])
+    if not shelves:
+        # A server without collection groups lists only its own collections.
+        return [dict(c, source="library") for c in tab.get("collections") or []]
+    shelves.sort(key=lambda shelf: shelf.get("sort_order") or 0)
+    # Cards don't say whose they are: people's own collections come in a group of that kind.
+    return [dict(c, source="user" if shelf.get("kind") == "user_collections" else "library")
+            for shelf in shelves for c in shelf.get("collections") or []]
+
+
+def library_collections(ctx):
+    entries = [_collection_entry(ctx, c) for c in _library_collections(ctx.client, ctx.p("id"))]
+    title = ctx.p("title")
+    _finish(ctx, entries, "videos", category="%s - Collections" % title if title else "Collections")
 
 
 def seasons(ctx):
@@ -628,7 +678,8 @@ def play(ctx):
 ROUTES = {
     None: root, "root": root, "home": home, "section": section, "section_type": section_type,
     "movies_menu": movies_menu, "shows_menu": shows_menu, "catalog": catalog, "genres": genres,
-    "libraries": libraries, "seasons": seasons, "episodes": episodes, "boxset": boxset,
+    "libraries": libraries, "library": library_menu, "library_collections": library_collections,
+    "seasons": seasons, "episodes": episodes, "boxset": boxset,
     "favorites": favorites, "watchlist": watchlist, "search": search, "play": play,
     "calendar": calendar, "downloads": downloads_list, "play_download": play_download,
     "trakt": lambda ctx: _traktui().menu(ctx), "trakt_lists": lambda ctx: _traktui().lists(ctx),

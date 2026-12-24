@@ -47,7 +47,7 @@ The session stays signed in and renews itself. *Switch profile* and *Sign out* a
 | Watchlist | Your Silo Watchlist. Silo itself drops a series once you've watched all of it. |
 | Trakt | Your Trakt watchlist, lists, liked lists and collection, matched against Silo (see below). Shown once Granary has a Trakt app set up. |
 | Calendar | Episodes airing and films coming out, two weeks at a time (*« Earlier* / *Later »*). *Show:* picks Everything, Shows I follow, Favorites, Watchlist, Popular or Trending. |
-| Libraries | Each Silo video library |
+| Libraries | Each Silo video library: its A-Z list, its collections, and the rows of its page in Silo |
 | Search | Movies, shows and episodes |
 | Downloads | Films and episodes saved to this device (only shown when the server allows downloads) |
 
