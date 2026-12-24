@@ -16,6 +16,8 @@ from urllib import request
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit
 
+from granary.api import default_context
+
 API = "https://api.trakt.tv"
 ACTIVATE = "https://trakt.tv/activate"
 REDIRECT = "urn:ietf:wg:oauth:2.0:oob"
@@ -155,7 +157,8 @@ class Trakt(object):
         data = json.dumps(body).encode("utf-8") if body is not None else None
         req = request.Request(url, data=data, headers=headers, method=method)
         try:
-            resp = request.urlopen(req, timeout=self.timeout, context=self.context)
+            resp = request.urlopen(req, timeout=self.timeout, context=self.context or (
+                default_context() if url.startswith("https://") else None))
         except HTTPError as exc:
             detail = ""
             try:

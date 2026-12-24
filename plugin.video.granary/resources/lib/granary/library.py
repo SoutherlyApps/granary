@@ -33,20 +33,32 @@ MAX_PAGES = 2500           # 500,000 titles
 
 
 def norm_title(title, strip_article=True):
-    t = unicodedata.normalize("NFKD", title or "")
-    t = "".join(c for c in t if not unicodedata.combining(c)).lower()
-    t = t.replace("&", " and ")
-    t = re.sub(r"[^a-z0-9]+", " ", t).strip()
-    if strip_article:
-        for art in ("the ", "a ", "an "):
-            if t.startswith(art):
-                t = t[len(art):]
-                break
-    return t.replace(" ", "")
+    full, short = norm_titles(title)
+    return short if strip_article else full
+
+
+_NOT_WORD = re.compile(r"[^a-z0-9]+")
+
+
+def norm_titles(title):
+    """(the whole title, the title without its leading article), normalised."""
+    t = title or ""
+    if not t.isascii():
+        t = unicodedata.normalize("NFKD", t)
+        t = "".join(c for c in t if not unicodedata.combining(c))
+    t = _NOT_WORD.sub(" ", t.lower().replace("&", " and ")).strip()
+    full = t.replace(" ", "")
+    for art in ("the ", "a ", "an "):
+        if t.startswith(art):
+            return full, t[len(art):].replace(" ", "")
+    return full, full
+
+
+KINDS = {"movie": "movie", "series": "show"}
 
 
 def kind_of(card):
-    return {"movie": "movie", "series": "show"}.get(card.get("type"))
+    return KINDS.get(card.get("type"))
 
 
 def _year(card):
@@ -67,30 +79,77 @@ def _id(v):
     return str(v).strip().lower()
 
 
+class Cards(object):
+    """The saved index's rows as a list of cards. A card is only made when
+    it's asked for: a list needs a few of a big library's tens of thousands."""
+
+    def __init__(self, rows):
+        self.rows = rows
+
+    def __len__(self):
+        return len(self.rows)
+
+    def __getitem__(self, i):
+        return _card(self.rows[i])
+
+    def column(self, field):
+        n = FIELDS.index(field)
+        return [r[n] for r in self.rows]
+
+
 class Index(object):
+    """Lookups over cards. Each lookup table is made the first time it's
+    needed: titles found by TMDB id never need the names."""
+
     def __init__(self, cards, built_at=None, key=""):
         self.cards = cards
         self.built_at = built_at or time.time()
         self.key = key
-        self.by = {}
-        for i, c in enumerate(cards):
-            kind = kind_of(c)
-            if not kind:
-                continue
-            for src in ("tmdb", "tvdb", "imdb"):
-                v = _id(c.get(src + "_id"))
-                if v:
-                    self.by.setdefault((kind, src, v), i)
-            y = _year(c)
-            for name in {c.get("title") or "", c.get("original_title") or ""}:
-                full, short = norm_title(name, False), norm_title(name)
+        self._ids = {}          # source -> {(kind, id): card number}
+        self._names = None      # ({(kind, whole title): [card numbers]}, the same without the article)
+
+    def _column(self, field):
+        if isinstance(self.cards, Cards):
+            return self.cards.column(field)
+        return [c.get(field) for c in self.cards]
+
+    def _by_id(self, src):
+        if src not in self._ids:
+            table = self._ids[src] = {}
+            for i, (t, v) in enumerate(zip(self._column("type"), self._column(src + "_id"))):
+                if v and t in KINDS:
+                    table.setdefault((KINDS[t], _id(v)), i)
+        return self._ids[src]
+
+    def _by_name(self):
+        if self._names is None:
+            fulls, shorts = {}, {}
+            for i, (t, title, original) in enumerate(zip(
+                    self._column("type"), self._column("title"), self._column("original_title"))):
+                if t not in KINDS:
+                    continue
+                kind = KINDS[t]
+                full, short = norm_titles(title)
                 if full:
-                    self.by.setdefault((kind, "full", full, y), i)
+                    fulls.setdefault((kind, full), []).append(i)
                 if short:
-                    self.by.setdefault((kind, "short", short, y), i)
-                    lst = self.by.setdefault((kind, "titles", short), [])
-                    if i not in lst:
-                        lst.append(i)
+                    shorts.setdefault((kind, short), []).append(i)
+                if original and original != title:
+                    full2, short2 = norm_titles(original)
+                    if full2 and full2 != full:
+                        fulls.setdefault((kind, full2), []).append(i)
+                    if short2 and short2 != short:
+                        shorts.setdefault((kind, short2), []).append(i)
+            self._names = fulls, shorts
+        return self._names
+
+    def _of_year(self, numbers, year):
+        """The first of these cards from that year, or None."""
+        for i in numbers or ():
+            card = self.cards[i]
+            if _year(card) == year:
+                return card
+        return None
 
     def match(self, kind, ids, title, year, original_title=None):
         """The Silo card for a Trakt movie/show, or None."""
@@ -101,18 +160,20 @@ class Index(object):
         order = ("tmdb", "imdb") if kind == "movie" else ("tvdb", "tmdb", "imdb")
         for src in order:
             v = _id((ids or {}).get(src))
-            if v and (kind, src, v) in self.by:
-                return self.cards[self.by[(kind, src, v)]], src
+            if v and (kind, v) in self._by_id(src):
+                return self.cards[self._by_id(src)[(kind, v)]], src
         year = int(year or 0)
-        names = [n for n in (title, original_title) if n]
-        for name in names:
-            full, short = norm_title(name, False), norm_title(name)
-            if year and (kind, "full", full, year) in self.by:
-                return self.cards[self.by[(kind, "full", full, year)]], "title+year"
-            if year and (kind, "short", short, year) in self.by:
-                return self.cards[self.by[(kind, "short", short, year)]], "title+year"
-        for name in names:
-            same = self.by.get((kind, "titles", norm_title(name))) or []
+        names = [norm_titles(n) for n in (title, original_title) if n]
+        if not names:
+            return None, None
+        fulls, shorts = self._by_name()
+        if year:
+            for full, short in names:
+                card = self._of_year(fulls.get((kind, full)), year) or self._of_year(shorts.get((kind, short)), year)
+                if card:
+                    return card, "title+year"
+        for _, short in names:
+            same = shorts.get((kind, short)) or []
             if not same:
                 continue
             if year:
@@ -188,7 +249,9 @@ def _write(folder, data, name="library_index.json"):
             os.makedirs(folder)
         tmp = _path(folder, name) + ".tmp"
         with open(tmp, "w") as fh:
-            json.dump(data, fh, separators=(",", ":"))
+            # dumps, not dump: only dumps uses Python's fast encoder (6 times
+            # quicker for a big library).
+            fh.write(json.dumps(data, separators=(",", ":")))
         os.replace(tmp, _path(folder, name))
     except (IOError, OSError):
         pass
@@ -199,7 +262,7 @@ def load_cached(client, folder):
     data = _read(folder)
     if not data or data.get("key") != cache_key(client):
         return None
-    return Index([_card(r) for r in data.get("rows") or []], data.get("built_at"), data["key"])
+    return Index(Cards(data.get("rows") or []), data.get("built_at"), data["key"])
 
 
 def library_size(client):
@@ -273,16 +336,43 @@ def ensure(client, folder, log=None):
     return Index([_card(_row(c)) for c in cards], key=cache_key(client))
 
 
+# What the background service last saw in the index file: {path: (signature,
+# head)}. Reading a big library's file takes a while and tens of MB of
+# memory, too much just to see that nothing is due.
+_seen = {}
+
+
+def _signature(folder):
+    try:
+        st = os.stat(_path(folder))
+    except OSError:
+        return None
+    return st.st_mtime_ns, st.st_size, st.st_ino
+
+
+def _head(folder):
+    """The index's key, dates and newest title, or {}; reads the file only
+    when it has changed since last time."""
+    sig = _signature(folder)
+    if sig is None:
+        return {}
+    seen = _seen.get(_path(folder))
+    if not seen or seen[0] != sig:
+        data = _read(folder) or {}
+        seen = _seen[_path(folder)] = (sig, {k: data.get(k) for k in ("key", "built_at", "updated_at", "newest")})
+    return seen[1]
+
+
 def refresh(client, folder, log=None, stop=None):
     """Background upkeep: build, carry on a paused build, add new titles,
     or rebuild weekly. Returns what it did, for the log."""
     key = cache_key(client)
-    data = _read(folder)
+    head = _head(folder)
     now = time.time()
-    if data and data.get("key") == key and now - float(data.get("built_at") or 0) < REBUILD_EVERY:
-        if now - float(data.get("updated_at") or 0) < UPDATE_EVERY:
+    if head.get("key") == key and now - float(head.get("built_at") or 0) < REBUILD_EVERY:
+        if now - float(head.get("updated_at") or 0) < UPDATE_EVERY:
             return "up to date"
-        return _add_new(client, folder, data, log, stop)
+        return _add_new(client, folder, head, log, stop)
     progress_name = "library_build.json"
     try:
         with open(_path(folder, progress_name), "r") as fh:
@@ -319,11 +409,9 @@ def refresh(client, folder, log=None, stop=None):
     return "built (%d titles, %.0f s)" % (len(cards), time.time() - started)
 
 
-def _add_new(client, folder, data, log, stop):
+def _add_new(client, folder, head, log, stop):
     """Titles added since the newest one in the index (newest first)."""
-    newest = data.get("newest") or ""
-    rows = data.get("rows") or []
-    known = {r[FIELDS.index("content_id")]: i for i, r in enumerate(rows)}
+    newest = head.get("newest") or ""
     added, cursor = [], None
     for _ in range(MAX_PAGES):
         if stop and stop():
@@ -333,6 +421,16 @@ def _add_new(client, folder, data, log, stop):
         added.extend(fresh)
         if len(fresh) < len(got) or not cursor:
             break
+    if not added:
+        # Nothing to write: the time of this check is only remembered (after
+        # a restart Kodi asks Silo once more).
+        head["updated_at"] = time.time()
+        return "0 new"
+    data = _read(folder)
+    if not data or data.get("key") != head.get("key"):
+        return "changed meanwhile"      # e.g. Reload from Trakt: next time
+    rows = data.get("rows") or []
+    known = {r[FIELDS.index("content_id")]: i for i, r in enumerate(rows)}
     for c in added:
         if c.get("content_id") in known:
             rows[known[c["content_id"]]] = _row(c)
@@ -341,7 +439,7 @@ def _add_new(client, folder, data, log, stop):
     data.update(rows=rows, updated_at=time.time(),
                 newest=max([newest] + [c.get("added_at") or "" for c in added]))
     _write(folder, data)
-    if added and log:
+    if log:
         log("library index: %d new title(s) added" % len(added))
     return "%d new" % len(added)
 
