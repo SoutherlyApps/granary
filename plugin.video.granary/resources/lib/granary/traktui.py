@@ -153,7 +153,7 @@ def cached_rows(key, loader, fresh=False):
         if not os.path.isdir(_cache_dir()):
             os.makedirs(_cache_dir())
         with open(path + ".tmp", "w") as fh:
-            json.dump({"at": time.time(), "rows": rows, "sort": list(sort)}, fh)
+            fh.write(json.dumps({"at": time.time(), "rows": rows, "sort": list(sort)}))   # dumps: see library._write
         os.replace(path + ".tmp", path)
     except (IOError, OSError):
         pass

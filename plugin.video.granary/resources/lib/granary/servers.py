@@ -98,6 +98,7 @@ def find(data, url):
 def sync_current(data=None):
     """Make sure the current server is in the list and its sign-in is saved
     under its key. Returns the data."""
+    changed = data is not None      # given by a caller that may have changed it
     data = data or load()
     st = ku.state()
     url = st.get("server_url")
@@ -107,8 +108,11 @@ def sync_current(data=None):
     if not entry:
         entry = {"name": host_name(url), "url": url, "server_id": "", "key": "url:" + url}
         data["servers"].append(entry)
-    data["sessions"][entry["key"]] = {k: st.get(k) for k in SESSION_FIELDS if st.get(k) is not None}
-    save(data)
+        changed = True
+    session = {k: st.get(k) for k in SESSION_FIELDS if st.get(k) is not None}
+    if changed or data["sessions"].get(entry["key"]) != session:     # the main menu asks each time it opens
+        data["sessions"][entry["key"]] = session
+        save(data)
     return data
 
 

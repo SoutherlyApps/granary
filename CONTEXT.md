@@ -54,6 +54,17 @@ Status: see `HANDOVER.md` for the current version and open items. In use on an N
   - Granary lists the collections in one flat list in Silo's order, without the group names.
 - **Kodi "GetDirectory failed" log lines** when menu entries open dialogs (Sign in, Settings, Switch profile) are expected. These folder items end the listing with `succeeded=False`.
 
+## Speed (1.8.1)
+
+Measured on a cloud PC; a Shield is several times slower.
+
+- **Settings are the expensive part of a list.** Kodi parses the whole settings file for each new `xbmcaddon.Addon` object that is asked for a setting (about 1 ms in the headless Kodi 20), and a 50-title page asked about 190 times: 280 ms, against 4 ms with one object. `router.run` holds one object while a list is built (`ku.hold_settings`). Dialog actions and playback let go of it first, and the service never holds one, so both still see changed settings.
+- **The library index** (`library.Index`) makes its id and name tables only when a lookup needs them, and cards only for the titles found. 300 Trakt titles against 40,000: about 600 ms before, 220 ms now.
+- **`json.dumps`, not `json.dump`,** for big files: only `dumps` uses Python's fast encoder.
+- **Index upkeep** (`library.refresh`) remembers the file's dates while the service runs, reads the file only when it changed, and writes it only when there are new titles.
+- **Requests to Silo:** gzip is asked for on JSON answers, and the https certificates are loaded once per run instead of per request.
+- **`POST /catalog/items/batch`** (100 cards in one request) can't replace the details Trakt lists and the Calendar read per title: its cards have no `overlay_summary`, so the CC mark and quality flags would go.
+
 ## Trakt logo (scrobble toasts)
 
 `plugin.video.granary/resources/media/trakt.png` is Trakt's official logo, added unchanged, and used as the icon of Granary's toasts about Trakt in place of Kodi's plain info icon (since 1.5.11).
