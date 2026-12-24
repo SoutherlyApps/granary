@@ -99,7 +99,8 @@ footer a{color:var(--trim)}
 
 <nav class="jump" aria-label="On this page">
   <a href="#need">What you need</a><a href="#install">Install</a><a href="#signin">Sign in</a><a href="#around">Finding your way</a>
-  <a href="#watching">Watching</a><a href="#trakt">Trakt</a><a href="#settings">Settings</a><a href="#help">Help</a>
+  <a href="#watching">Watching</a><a href="#parental">Parental controls</a><a href="#trakt">Trakt</a>
+  <a href="#settings">Settings</a><a href="#help">Help</a>
 </nav>
 
 <main>
@@ -130,25 +131,34 @@ remote for iPhone) or a USB keyboard make it easy.</div>
 <ol class="steps">
 <li>Open Granary and choose <b>Sign in to Silo</b>.</li>
 <li>Enter your Silo server's address.</li>
-<li>Choose <b>With a code</b>. The TV shows a <b>QR code</b>: point your phone's camera at it. Silo's approval page opens
+<li>Choose <b>Sign in with a code</b>. The TV shows a <b>QR code</b>: point your phone's camera at it. Silo's approval page opens
 with the code already filled in. Sign in there if asked, check the <b>two words</b> on your phone match the ones on the
 TV, and approve. The TV carries on by itself.<br>
 <span class="note">No QR scanner? Open the address shown on the TV in any browser and type the 8-digit code.</span></li>
 <li>Pick your profile. Profiles with a PIN ask for it.</li>
 </ol>
-<p>You stay signed in. <i>Switch profile</i> is in Granary's main menu; <i>Sign out</i> is in its settings.</p>
+<p>You stay signed in. <i>Switch profile</i> is in Granary's main menu; <i>Sign out</i> is in its settings,
+under <b>Server</b>. Children using this TV too? See <a href="#parental">Parental controls</a>.</p>
 
 <h2 id="around">Finding your way</h2>
 <ul>
 <li><b>Home</b>: your Silo home rows. <b>Continue Watching</b>: what you started, plus the next episodes of your shows.</li>
+<li><b>Next Up</b>: only the next episode of each show you're watching. This entry appears when you ask Silo to keep those
+apart: in the Silo web app, <b>Settings &rarr; Home Screen &rarr; Next up episodes &rarr; Separate row</b>. Continue Watching
+then keeps just what you're partway through.</li>
 <li><b>Movies</b> and <b>TV Shows</b>: A-Z, recently added, unwatched and genres. Shows open into seasons and episodes.</li>
 <li><b>Favorites</b> and <b>Watchlist</b>: the same lists as in the Silo app. The <b>Sort</b> entry at the top changes the order.</li>
 <li><b>Calendar</b>: episodes airing and films coming out. <b>Search</b>: films, shows and episodes.</li>
-<li><b>Long-press</b> (or press <i>Menu</i>) on any title for more: add to favourites or watchlist, mark as watched, play from
-the beginning, choose another edition or version, or download it when the server allows.</li>
+<li><b>Libraries</b>: each of the server's video libraries, A-Z. <b>Downloads</b>: films and episodes saved to this device,
+if the server allows it.</li>
+<li><b>Long-press</b> (or press <i>Menu</i>) on any title for more: add to favourites or watchlist (episodes: favourites only), mark as
+watched, play from the beginning, choose another edition or version, or download it when the server allows.</li>
 <li>Don't use some of the main menu? Long-press an entry and choose <b>Hide from this menu</b>. <i>Show hidden items...</i>
 in the same menu, or <b>Settings &rarr; Main menu</b>, brings it back.</li>
 </ul>
+<p>You choose the rows on <b>Home</b> in the Silo web app, under <b>Settings &rarr; Home Screen</b>, separately for each profile. They can
+include rows of <b>collections</b>: sets of titles grouped in Silo, such as all the films in a series. Open such a row in Granary
+and you get a folder for each collection; open a folder for its titles.</p>
 <p>After a title you may see <b>[CC]</b> (subtitles available), ratings, and a green dot (watched on Trakt, below).</p>
 
 <h2 id="watching">Watching</h2>
@@ -163,6 +173,24 @@ counts down to the next one.</li>
 <li>If the internet drops mid-film, Kodi stops when its buffer runs out. Granary shows <i>Connection to Silo lost &ndash;
 reconnecting</i> in the corner and carries on from where it stopped once the connection is back.</li>
 </ul>
+
+<h2 id="parental">Parental controls <small>optional</small></h2>
+<p>Granary can limit what children see. Everything here is off until you set it up. Give each child their own profile in Silo
+first, then open <b>Settings &rarr; Parental controls</b> in Granary:</p>
+<ol class="steps">
+<li><b>Profile limits</b>: choose the child's profile, then the highest rating it may see, from <i>All ages only</i> to
+<i>Up to 17</i>. Some servers also offer an age limit from advice services like Common Sense Media. Silo then hides everything
+above the limit, in Granary and in the other Silo apps.<br>
+<span class="note">With a rating limit, titles with no rating are hidden too, unless the server's owner allows them. Only the
+account's main profile can change limits: if it has a Silo PIN, Granary asks for it.</span></li>
+<li><b>Parental PIN</b>: choose 4 to 8 digits. Granary on this device then asks for it before opening a profile without limits,
+signing in or out, switching servers or changing these controls. A profile with its own Silo PIN asks for that one instead.</li>
+<li><b>Profile when Kodi starts</b>: choose the child's profile, and Granary goes back to it every time Kodi starts. This needs
+the parental PIN, and a profile that has limits and no Silo PIN.</li>
+</ol>
+<div class="tip">While your own profile stays open, anyone can browse and play from it without the PIN, so switch back to the
+child's profile when you finish watching. The PIN doesn't lock Kodi itself, or the server address on Granary's settings page;
+Kodi's own master lock covers those.</div>
 
 <h2 id="trakt">Trakt <small>optional</small></h2>
 <p>If you use <a href="https://trakt.tv">Trakt</a>, Granary can show your Trakt lists and keep Trakt up to date with what you
@@ -181,16 +209,18 @@ Scrobbling), or each play is counted twice. Granary reminds you once.</div>
 
 <h2 id="settings">Settings worth knowing</h2>
 <p>Granary's settings are under <b>Add-ons &rarr; Video add-ons</b>: long-press <b>Granary for Silo</b> &rarr; <b>Settings</b>, or the
-<b>Settings</b> entry at the bottom of Granary's main menu.</p>
+<b>Settings</b> entry near the bottom of Granary's main menu.</p>
 <ul>
 <li><b>Server</b>: your server address, <i>Saved servers</i> (several addresses, switched without signing in again, with a
 speed comparison), switch profile, sign out.</li>
 <li><b>Playback</b>: edition and version choice, maximum resolution, resume, audio and subtitle language, Skip and Up Next,
 downloads folder.</li>
 <li><b>Interface</b>: items per page, artwork size, quality flags, studio logos, the CC mark, and <b>Ratings</b>
-(IMDb and TMDB after the title or in the plot).</li>
+(Rotten Tomatoes, IMDb and TMDB, after the title or in the plot; Rotten Tomatoes only when the server has it).</li>
 <li><b>Trakt</b>: on/off, sign-in, scrobbling, notifications, the watched mark (a dot, a tick or <i>[Seen]</i>).</li>
 <li><b>Main menu</b>: show or hide each entry.</li>
+<li><b>Parental controls</b>: profile limits, the parental PIN and the profile when Kodi starts (see <a href="#parental">above</a>).</li>
+<li><b>Help</b>: report a problem, check for Granary updates, and turn Kodi's debug logging off.</li>
 </ul>
 
 <h2 id="help">When something goes wrong</h2>
