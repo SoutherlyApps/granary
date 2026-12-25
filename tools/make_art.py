@@ -227,11 +227,29 @@ def _checklist(d):
         d.rounded_rectangle([380, y + 30, 830, y + 90], radius=30, fill=W)
 
 
+def _stack(d):
+    """Posters behind one another: a set of titles."""
+    d.rounded_rectangle([390, 190, 830, 700], radius=44, fill=(250, 244, 232, 110))
+    d.rounded_rectangle([290, 260, 730, 770], radius=44, fill=TOP)
+    d.rounded_rectangle([306, 276, 714, 754], radius=34, fill=(250, 244, 232, 190))
+    d.rounded_rectangle([190, 330, 630, 840], radius=44, fill=TOP)
+    d.rounded_rectangle([206, 346, 614, 824], radius=34, fill=W)
+    d.polygon([(345, 480), (345, 690), (510, 585)], fill=BOTTOM)
+
+
+def _rows(d):
+    """A row of posters under its heading: a row of the viewer's own."""
+    d.rounded_rectangle([190, 270, 560, 340], radius=35, fill=SUN)
+    for x in (190, 412, 634):
+        d.rounded_rectangle([x, 420, x + 200, 760], radius=30, fill=W)
+
+
 MENU = {"home": _house, "continue": _resume, "movies": _film, "tv": _tv, "favorites": _heart,
         "watchlist": _bookmark, "libraries": _shelves, "search": _search, "profile": _person,
         "settings": _gear, "report": _warning, "recent": _new, "unwatched": _unwatched,
         "genres": _tags, "nextup": _next, "sort": _sort, "signin": _key,
-        "calendar": _calendar, "downloads": _download, "trakt": _checklist}
+        "calendar": _calendar, "downloads": _download, "trakt": _checklist,
+        "collections": _stack, "row": _rows}
 
 
 def menu_icons():

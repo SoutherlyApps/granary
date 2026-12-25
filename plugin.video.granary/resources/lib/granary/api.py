@@ -411,6 +411,13 @@ class SiloClient(object):
         """One row of a library's page. Unlike Home's, it takes no item_limit."""
         return self.get("/library/%s/sections/%s/items" % (q(library_id), q(section_id)), image_size=image_size) or {}
 
+    def row_added_dates(self, section_id, library_id=None):
+        """{content id: date added} for the titles of a Home or library row,
+        whose own cards leave it out. The row as a catalog list has it."""
+        data = self.catalog(source="section", scope="library" if library_id else "home", section_id=section_id,
+                            library_id=library_id, limit=200, image_size="small")
+        return {i["content_id"]: i.get("added_at") for i in data.get("items") or [] if i.get("content_id")}
+
     def library_collections(self, library_id):
         return self.get("/library/%s/collections" % q(library_id)) or {}
 

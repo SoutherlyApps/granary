@@ -71,6 +71,8 @@ What's on **Home** is set in Silo, separately for each profile: open the Silo we
 - **Next Up.** Normally the next episodes of your shows are mixed into Continue Watching. To keep them apart, set *Next up episodes* to *Separate row* on that Silo page. Granary's main menu then has a **Next Up** entry below Continue Watching, and Continue Watching keeps only what you're partway through. You can hide the entry like any other. *TV Shows > Next Up* is there either way.
 - **Rows of collections.** A collection is a set of titles grouped in Silo, such as all the films in a series. When you add a row of collections to your Home screen in Silo, opening that row in Granary shows a folder for each collection, with its poster and how many titles it has. Open a folder to see its titles.
 - **Rows of filtered titles** that you add in Silo open straight to their titles.
+- **Sorting a row.** Each row starts with a **Sort:** entry and remembers its own order; *Default order* is Silo's. It sorts the titles the row holds (Silo gives up to 100). The main menu's own Continue Watching and Next Up entries stay in Silo's order.
+- **A row in the main menu.** Long-press a row on Home and choose *Add to main menu*. It goes in below Home, only for the profile you're using; move it wherever you like (see below). Long-press it and choose *Remove from this menu* to take it out again.
 
 ## Trakt
 
@@ -91,9 +93,11 @@ Matching uses TMDB for films and TVDB for shows, then the other ids (TMDB, IMDb)
 
 **Scrobbling**: what you watch in Granary goes to Trakt as you watch it: Trakt shows it as watching now, keeps where you stopped for its Continue Watching, and counts a play at the end (Trakt's 80%, or stopping in the end credits, see Playback). Films are named to Trakt by their TMDB/IMDb ids, episodes by their series' ids and season and episode number. Downloads played offline count too. If the internet or Trakt is down, the stop is kept on the device and sent when Trakt answers again (a finished title goes into your history at the time you watched it); kept stops are dropped after a week. *Settings > Trakt > Scrobble what you watch to Trakt* turns it off; *Notify when scrobbling* (off by default) shows a short notification when Trakt hears you started or stopped (watched, or the position it saved), or when a stop is kept for later. If you also use the Trakt add-on (script.trakt), turn off its scrobbling so plays aren't counted twice; Granary says so once.
 
-## Hiding main menu entries
+## Changing the main menu
 
-Long-press an entry on Granary's main menu and choose *Hide from this menu*. Once anything is hidden, the long-press menu also has *Show hidden items...* to bring entries back. Settings > Main menu switches each entry on or off directly. Settings itself can't be hidden.
+**Order:** long-press an entry and choose *Move...*, then pick where it goes: to the top, or below another entry. *Settings > Main menu > Change the order...* does the same for several entries in a row, and has *Back to the usual order*. The order is kept on this device, for all profiles.
+
+**Hiding:** long-press an entry on Granary's main menu and choose *Hide from this menu*. Once anything is hidden, the long-press menu also has *Show hidden items...* to bring entries back. Settings > Main menu switches each entry on or off directly. Settings itself can't be hidden.
 
 ## Editions and versions
 
@@ -139,6 +143,8 @@ The **Watchlist**, **Favorites** and the Movie/TV lists start with a **Sort:** e
 - title (A-Z or Z-A)
 - release date (newest or oldest first)
 - running time (shortest or longest first)
+
+Rows on Home and on a library's page have it too, with whichever of these their titles have, plus Silo's own order. Each row's order is remembered.
 
 The Watchlist and Favorites order is remembered. It's also under **Settings → Interface**. Silo doesn't allow rating or random order for these lists.
 
@@ -237,7 +243,8 @@ Leave room on the Shield: a 4K original can be 50 GB or more.
 | | Scrobble what you watch to Trakt, Notify when scrobbling | on, off |
 | | Watched mark: green dot / tick / [Seen] | green dot |
 | | Tick titles watched on Trakt | on |
-| Main menu | Show or hide each main menu entry (Next Up also needs its own row in Silo) | all shown |
+| Main menu | Change the order | the usual order |
+| | Show or hide each main menu entry (Next Up also needs its own row in Silo) | all shown |
 | Parental controls | Profile limits | no limits |
 | | Parental PIN | not set |
 | | Profile when Kodi starts (needs the parental PIN) | the last profile used |
@@ -297,6 +304,7 @@ plugin.video.granary/        the add-on (what goes in the zip)
     qr.py, qrcodegen.py, qrwindow.py   QR codes drawn on the device (Project Nayuki's encoder, MIT) and the sign-in screen
     trakt.py      Trakt client: device-code sign-in, token refresh, lists (no Kodi imports)
     library.py    the Silo library index Trakt lists are matched against (no Kodi imports)
+    mainmenu.py   the main menu's order, Home rows added to it, each row's sort
     traktui.py    the Trakt menu, grey entries, sorting and Request on Silo
     traktwatched.py  the Trakt watched tick: history kept on the device, matched to Silo titles
     scrobble.py   scrobbling to Trakt: start/pause/stop in the background, stops kept while offline

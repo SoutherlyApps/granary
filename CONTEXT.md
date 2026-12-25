@@ -54,6 +54,15 @@ Status: see `HANDOVER.md` for the current version and open items. In use on an N
   - Granary lists the collections in one flat list in Silo's order, without the group names.
 - **Kodi "GetDirectory failed" log lines** when menu entries open dialogs (Sign in, Settings, Switch profile) are expected. These folder items end the listing with `succeeded=False`.
 
+## Main menu and row sorting (1.9.0)
+
+- **`menu.json`** in the add-on's profile folder holds the menu order (this device, all profiles), the Home rows added to the menu (per Silo profile, as Home rows are) and each row's sort. Hiding stays in the settings (`menu_*`).
+- **A key that isn't in the saved order** goes in after its usual neighbour, so an entry added in a later version doesn't need a migration. New entries go in `mainmenu.USUAL` and `router.MENU_KEYS`.
+- **Silo can't sort a row.** `GET /catalog?source=section&scope=home&section_id=ID` pages a whole row, but refuses `sort` (422). Granary sorts the titles it already lists (up to 100), so sorting Recently Added by title gives the newest titles in A-Z order, not the whole library.
+- **A row's cards have no `added_at`.** The same row as a catalog list does, so Granary reads that list (one more request, up to 200 titles) only when a row is sorted by date added.
+- **No Sort entry on `section_type` lists** (the main menu's Continue Watching and Next Up, and widgets made from them).
+- **Row icons** go by `section_type`. A row made in Silo is a `custom_filter` with nothing in the answer about its filter, so one titled "Recently ..." gets the star by its name.
+
 ## Speed (1.8.1)
 
 Measured on a cloud PC; a Shield is several times slower.
