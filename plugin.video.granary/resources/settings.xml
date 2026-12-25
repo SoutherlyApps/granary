@@ -421,7 +421,14 @@
             </group>
         </category>
         <category id="mainmenu" label="30500">
-            <group id="1" label="30501">
+            <group id="1">
+                <setting id="menu_order" type="action" label="30525" help="30526">
+                    <level>0</level>
+                    <data>RunPlugin(plugin://plugin.video.granary/?action=menu_order&amp;back=4)</data>
+                    <control type="button" format="action"><close>true</close></control>
+                </setting>
+            </group>
+            <group id="2" label="30501">
                 <setting id="menu_home" type="boolean" label="30510">
                     <level>0</level>
                     <default>true</default>

@@ -1784,9 +1784,9 @@ class GranaryEndToEnd(unittest.TestCase):
             url, li, folder = find("Granary Picks")
             self.assertTrue(folder)
             self.assertEqual(li.tag.data.get("plot"), "2 titles")
-            # Silo's poster collage once it has made one, Kodi's collection icon until then.
+            # Silo's poster collage once it has made one, Granary's collections icon until then.
             thumb = li.art["thumb"]
-            self.assertTrue(thumb == "DefaultSets.png" or "/api/v2/artwork/" in thumb, thumb)
+            self.assertTrue(thumb.endswith("collections.png") or "/api/v2/artwork/" in thumb, thumb)
             run(**params_of(url))
             self.assertEqual(sorted(labels()), ["Another Film (2019)", "Multi Track Film (2018)"])
         finally:
@@ -1827,6 +1827,7 @@ class GranaryEndToEnd(unittest.TestCase):
             url, _, _ = find("Movies")
             run(**params_of(url))
             self.assertEqual(labels()[:2], ["All titles (A-Z)", "Collections"])
+            self.assertTrue(find("Collections")[1].art["icon"].endswith(os.path.join("menu", "collections.png")))
             tab, _, _ = find("Collections")
             run(**params_of(tab))
             self.assertEqual(labels(), expected)
@@ -1843,6 +1844,117 @@ class GranaryEndToEnd(unittest.TestCase):
         finally:
             for path in reversed(made):
                 delete_with_etag(path, **kw)
+
+    def test_64_sort_a_home_row(self):
+        from granary import mainmenu
+        run("home")
+        row, _, _ = find("Recently Added Movies")
+        try:
+            run(**params_of(row))
+            usual = labels()
+            self.assertGreater(len(usual), 2)
+            url, li, _ = xbmcplugin.DIR["items"][0]
+            self.assertEqual(li.getLabel(), "[B]Sort:[/B] Default order")
+            answer(3)                                                # Title A-Z
+            del xbmc.BUILTINS[:]
+            run(**params_of(url))
+            offered = [o[0] for o in xbmcgui.SHOWN[0][1][1]]
+            self.assertEqual(offered[0], "Default order")
+            self.assertEqual(offered[3], "Title A-Z")
+            self.assertIn("Container.Refresh", xbmc.BUILTINS)
+            run(**params_of(row))                                    # remembered for this row
+            self.assertEqual(xbmcplugin.DIR["items"][0][1].getLabel(), "[B]Sort:[/B] Title A-Z")
+            self.assertEqual(labels(), sorted(usual))
+            # Date added isn't on a row's cards; it is read for this. On a library's page too.
+            added = {"%s (%s)" % (i["title"], i["year"]): i["added_at"]
+                     for i in ku.client().catalog(type="movie")["items"]}
+            run("libraries")
+            run(**params_of(find("Movies")[0]))
+            for a_row in (row, find("Recently Added Movies")[0]):
+                run(**params_of(a_row))
+                answer(2)                                            # Date added (oldest first)
+                run(**params_of(xbmcplugin.DIR["items"][0][0]))
+                run(**params_of(a_row))
+                self.assertEqual(sorted(labels()), sorted(usual))
+                dates = [added[t] for t in labels()]                 # some were added at the same moment
+                self.assertEqual(dates, sorted(dates))
+                self.assertLess(dates[0], dates[-1])
+            run(**params_of(row))
+            answer(0)
+            run(**params_of(xbmcplugin.DIR["items"][0][0]))
+            run(**params_of(row))
+            self.assertEqual(labels(), usual)
+        finally:
+            for key in list(mainmenu.load()["sorts"]):
+                mainmenu.set_row_sort(key, "")
+        # The main menu's own Continue Watching stays in Silo's order.
+        run("section_type", type="continue_watching")
+        self.assertFalse([e for e in xbmcplugin.DIR["items"] if e[1].getLabel().startswith("[B]Sort:")])
+
+    def test_65_home_row_in_the_main_menu_and_its_order(self):
+        from granary import mainmenu
+
+        def pick(li, name):
+            run(**params_of(dict(li.menu)[name][len("RunPlugin("):-1]))
+        kw = dict(token=self.token, profile=self.profile)
+
+        def custom_row(title, rid=str(uuid.uuid4())):
+            admin_call("PUT", "/profile/sections?scope=home", {"overrides": [
+                {"id": rid, "is_user_added": True, "user_section_type": "custom_filter", "user_title": title,
+                 "user_config": {"filter": {"groups": [
+                     {"match": "all", "rules": [{"field": "genre", "op": "contains", "value": "Drama"}]}]}}}]}, **kw)
+        try:
+            custom_row("Drama, picks")
+            run("home")
+            self.assertTrue(find("Drama, picks")[1].art["icon"].endswith(os.path.join("menu", "row.png")))
+            self.assertFalse([m for m in dict(find("Continue Watching")[1].menu)] if "Continue Watching" in labels()
+                             else [])                                # it has a main menu entry already
+            pick(find("Drama, picks")[1], "Add to main menu")
+            run("home")
+            self.assertIn("Remove from main menu", dict(find("Drama, picks")[1].menu))
+            run()
+            self.assertEqual(labels()[:2], ["Home", "Drama, picks"])
+            url, li, _ = find("Drama, picks")
+            self.assertNotIn("Hide from this menu", dict(li.menu))
+            run(**params_of(url))
+            self.assertIn("Sample Film (2020)", labels())
+
+            # Move the Watchlist to the top, then the row below it.
+            run()
+            answer(0)
+            pick(find("Watchlist")[1], "Move...")
+            run()
+            self.assertEqual(labels()[:3], ["Watchlist", "Home", "Drama, picks"])
+            answer(1)
+            pick(find("Drama, picks")[1], "Move...")
+            run()
+            self.assertEqual(labels()[:3], ["Watchlist", "Drama, picks", "Home"])
+
+            # Renamed in Silo: the menu follows once Home has been opened.
+            custom_row("Dramas")
+            run("home")
+            run()
+            self.assertEqual(labels()[1], "Dramas")
+
+            # Settings > Main menu > Change the order: back to the usual one.
+            count = len(labels())
+            answer(count, -1)
+            run("menu_order")
+            run()
+            self.assertEqual(labels()[:2], ["Home", "Dramas"])
+
+            # Deleted in Silo: opening it says so, and it can be removed.
+            admin_call("PUT", "/profile/sections?scope=home", {"overrides": []}, **kw)
+            run(**params_of(url))
+            self.assertIn("no longer on your Home screen", xbmcgui.NOTIFICATIONS[-1][1])
+            run()
+            pick(find("Dramas")[1], "Remove from this menu")
+            run()
+            self.assertNotIn("Dramas", labels())
+        finally:
+            admin_call("PUT", "/profile/sections?scope=home", {"overrides": []}, **kw)
+            if os.path.exists(mainmenu._path()):
+                os.remove(mainmenu._path())
 
     def test_99_sign_out(self):
         answer(True)

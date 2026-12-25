@@ -637,3 +637,11 @@ msgstr ""
 msgctxt "#30524"
 msgid "Next Up"
 msgstr ""
+
+msgctxt "#30525"
+msgid "Change the order..."
+msgstr ""
+
+msgctxt "#30526"
+msgid "Choose an entry, then where it goes. You can also long-press an entry in the main menu and choose Move. To put one of your Home rows in the main menu, open Home, long-press the row and choose Add to main menu."
+msgstr ""

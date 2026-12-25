@@ -121,14 +121,10 @@ def menu_restore():
     xbmc.executebuiltin("Container.Refresh")
 
 
-def root(ctx):
+def _main_menu(ctx):
+    """((key, entry) pairs of the main menu in the viewer's order, whether any are hidden)."""
+    from granary import mainmenu
     st = ctx.client.state
-    entries = []
-    if not st.signed_in:
-        entries.append(items.folder_item("[B]Sign in to Silo[/B]", "login", "signin",
-                                         "Connect Granary to your Silo server."))
-        entries.append(items.folder_item("Settings", "settings", "DefaultAddonProgram.png"))
-        return _finish(ctx, entries, "files")
     who = st.get("profile_name") or st.get("username") or ""
     menu = [
         ("home", items.folder_item("Home", "home", "DefaultAddonVideo.png", "Your Silo home rows.")),
@@ -173,17 +169,37 @@ def root(ctx):
     from granary import traktui
     if not traktui.in_use():
         menu = [m for m in menu if m[0] != "trakt"]
+    data = mainmenu.load()
+    for row in mainmenu.rows(data, st.get("profile_id")):
+        menu.append((mainmenu.ROW + row["id"], _row_entry({"id": row["id"], "title": row["title"],
+                                                           "section_type": row.get("type")})))
     hidden = [k for k, _ in MENU_KEYS if not ku.setting_bool("menu_" + k, True)]
+    return [m for m in mainmenu.in_order(menu, data) if m[0] not in hidden], bool(hidden)
+
+
+def _menu_names(ctx):
+    return [(key, entry[1].getLabel()) for key, entry in _main_menu(ctx)[0]]
+
+
+def root(ctx):
+    entries = []
+    if not ctx.client.state.signed_in:
+        entries.append(items.folder_item("[B]Sign in to Silo[/B]", "login", "signin",
+                                         "Connect Granary to your Silo server."))
+        entries.append(items.folder_item("Settings", "settings", "DefaultAddonProgram.png"))
+        return _finish(ctx, entries, "files")
+    from granary import mainmenu
+    menu, hidden = _main_menu(ctx)
     for key, entry in menu:
-        if key in hidden:
-            continue
-        cm = []
-        if key != "settings":
+        cm = [("Move...", items.run_plugin(action="menu_move", key=key))]
+        if key.startswith(mainmenu.ROW):
+            cm.append(("Remove from this menu", items.run_plugin(action="menu_row_remove",
+                                                                 id=key[len(mainmenu.ROW):])))
+        elif key != "settings":
             cm.append(("Hide from this menu", items.run_plugin(action="menu_hide", key=key)))
         if hidden:
             cm.append(("Show hidden items...", items.run_plugin(action="menu_restore")))
-        if cm:
-            entry[1].addContextMenuItems(cm)
+        entry[1].addContextMenuItems(cm)
         entries.append(entry)
     _finish(ctx, entries, "files")
 
@@ -210,20 +226,52 @@ def shows_menu(ctx):
 
 
 SECTION_ICONS = {"continue_watching": "continue", "next_up": "nextup", "recently_added": "recent",
-                 "new_to_library": "recent", "favorites": "favorites", "watchlist": "watchlist", "genre": "genres",
-                 "collection_posters": "DefaultSets.png"}
+                 "recently_released": "recent", "new_to_library": "recent", "favorites": "favorites",
+                 "watchlist": "watchlist", "genre": "genres", "collection": "collections",
+                 "collection_posters": "collections"}
+
+
+def _row_icon(section):
+    """By the row's type. A row someone made in Silo has no telling type, so
+    one named Recently ... gets the same icon as Silo's own."""
+    icon = SECTION_ICONS.get(section.get("section_type"))
+    if not icon and (section.get("title") or "").lower().startswith("recently "):
+        icon = "recent"
+    return icon or "row"
+
+
+def _row_entry(section, **params):
+    return items.folder_item(section.get("title") or section.get("section_type") or "?", "section",
+                             _row_icon(section), id=section["id"], title=section.get("title"), **params)
+
+
+def _has_titles(section):
+    return bool(section.get("total_count") or section.get("items"))
 
 
 def _row_entries(sections, **params):
     """A folder per Silo row that has something in it."""
-    return [items.folder_item(s.get("title") or s.get("section_type") or "?", "section",
-                              SECTION_ICONS.get(s.get("section_type"), "home"),
-                              id=s["id"], title=s.get("title"), **params)
-            for s in sections if s.get("total_count") or s.get("items")]
+    return [_row_entry(s, **params) for s in sections if _has_titles(s)]
 
 
 def home(ctx):
-    entries = _row_entries(ctx.client.home_sections(item_limit=1, image_size="medium"))
+    from granary import mainmenu
+    sections = ctx.client.home_sections(item_limit=1, image_size="medium")
+    profile, data = ctx.client.state.get("profile_id"), mainmenu.load()
+    mainmenu.update_titles(data, profile, sections)
+    added = [r["id"] for r in mainmenu.rows(data, profile)]
+    entries = []
+    for s in sections:
+        if not _has_titles(s):
+            continue
+        entry = _row_entry(s)
+        if s["id"] in added:
+            entry[1].addContextMenuItems([("Remove from main menu",
+                                           items.run_plugin(action="menu_row_remove", id=s["id"]))])
+        elif s.get("section_type") not in mainmenu.OWN_ENTRY:
+            entry[1].addContextMenuItems([("Add to main menu", items.run_plugin(
+                action="menu_row_add", id=s["id"], title=s.get("title") or "?", type=s.get("section_type")))])
+        entries.append(entry)
     if not entries:
         entries.append(items.folder_item("Nothing here yet", "home"))
     _finish(ctx, entries, "files", category="Home")
@@ -233,14 +281,49 @@ def section(ctx):
     if ctx.p("library"):
         data = ctx.client.library_section_items(ctx.p("library"), ctx.p("id"), image_size=ku.image_size())
     else:
-        data = ctx.client.home_section_items(ctx.p("id"), item_limit=100, image_size=ku.image_size())
+        try:
+            data = ctx.client.home_section_items(ctx.p("id"), item_limit=100, image_size=ku.image_size())
+        except SiloError as exc:
+            if exc.status != 404:
+                raise
+            raise SiloError(404, exc.code, "This row is no longer on your Home screen in Silo.")
     lst = data.get("items") or []
     title = ctx.p("title") or data.get("title")
     if not lst and data.get("collections"):
         # A row of collections (Silo: Settings > Home Screen, custom rows): one folder each.
-        entries = [_collection_entry(ctx, c) for c in data["collections"]]
-        return _finish(ctx, entries, "videos", category=title)
-    _finish(ctx, _entries(ctx, lst), _content_for(lst), category=title)
+        head, colls = _sorted_row(ctx, data["collections"], data.get("section_type"))
+        return _finish(ctx, head + [_collection_entry(ctx, c) for c in colls], "videos", category=title)
+    head, lst = _sorted_row(ctx, lst, data.get("section_type"))
+    _finish(ctx, head + _entries(ctx, lst), _content_for(lst), category=title)
+
+
+# Rows Silo reads from the library, so it knows when their titles were added.
+DATED_ROWS = ("recently_added", "recently_released", "genre", "custom_filter", "collection", "random", "watchlist",
+              "favorites")
+
+
+def _sorted_row(ctx, lst, kind):
+    """([the Sort: entry], the row's titles in the order chosen for this row).
+    Silo can't sort a row, so its titles are sorted here. Not for the main
+    menu's Continue Watching and Next Up, which stay in Silo's order."""
+    if ctx.p("action") != "section" or len(lst) < 2:
+        return [], lst
+    from granary import mainmenu
+    row = "%s|%s" % (ctx.p("library") or "home", ctx.p("id"))
+    fields = [f for f in ROW_SORT_VALUES if any(ROW_SORT_VALUES[f](i) for i in lst)]
+    if kind in DATED_ROWS:
+        fields.append("added_at")       # not on a row's cards: read when it's wanted
+    sort = mainmenu.row_sort(row)
+    if sort.lstrip("-") not in fields:
+        sort = ""
+    if sort.lstrip("-") == "added_at":
+        try:
+            added = ctx.client.row_added_dates(ctx.p("id"), ctx.p("library"))
+        except SiloError as exc:
+            ku.log("row %s: no dates added: %s" % (row, exc), xbmc.LOGWARNING)
+            added = {}
+        lst = [dict(i, added_at=i.get("added_at") or added.get(i.get("content_id"))) for i in lst]
+    return [_sort_entry(sort, target="section", row=row, fields=",".join(fields))], sort_row(lst, sort)
 
 
 def _collection_entry(ctx, coll):
@@ -248,7 +331,7 @@ def _collection_entry(ctx, coll):
     n = coll.get("item_count")
     plot = ("1 title" if n == 1 else "%d titles" % n) if n is not None else None
     source = "library_collection" if coll.get("source") == "library" else "user_collection"
-    entry = items.folder_item(coll.get("title") or "Collection", "catalog", "DefaultSets.png", plot,
+    entry = items.folder_item(coll.get("title") or "Collection", "catalog", "collections", plot,
                               source=source, collection_id=coll["id"])
     if coll.get("poster_url"):
         poster = ctx.client.absolute(coll["poster_url"])
@@ -356,7 +439,7 @@ def library_menu(ctx):
 
     def collections():
         found = _library_collections(ctx.client, lib)
-        return [items.folder_item("Collections", "library_collections", "DefaultSets.png",
+        return [items.folder_item("Collections", "library_collections", "collections",
                                   id=lib, title=title)] if found else []
 
     def rows():
@@ -521,6 +604,38 @@ SORTS = [
     ("Running time (shortest first)", "runtime"),
     ("Running time (longest first)", "-runtime"),
 ]
+
+
+def _row_title(item):
+    """Without a leading The/A/An, as Kodi sorts. Episodes by show, season and number."""
+    title = (item.get("series_title") or item.get("title") or "").lower()
+    for article in ("the ", "a ", "an "):
+        if title.startswith(article):
+            title = title[len(article):]
+            break
+    return (title, item.get("season_number") or 0, item.get("episode_number") or 0) if title else None
+
+
+# What each sort goes by on a row's cards, and None for a card without it.
+ROW_SORT_VALUES = {
+    "added_at": lambda i: i.get("added_at"),
+    "title": _row_title,
+    "release_date": lambda i: i.get("release_date") or i.get("air_date") or i.get("first_air_date")
+    or (str(i["year"]) if i.get("year") else None),
+    "runtime": lambda i: i.get("runtime"),
+}
+
+
+def sort_row(lst, sort):
+    """A row's titles by one of SORTS; "" keeps Silo's order. Titles without
+    the value go last, in Silo's order."""
+    if not sort:
+        return lst
+    value = ROW_SORT_VALUES[sort.lstrip("-")]
+    have = sorted((i for i in lst if value(i)), key=value, reverse=sort.startswith("-"))
+    return have + [i for i in lst if not value(i)]
+
+
 LIST_SORT_SETTING = {"watchlist": "watchlist_sort", "favorites": "favorites_sort"}
 
 
@@ -546,12 +661,21 @@ def _sort_entry(current, target, **params):
 
 def choose_sort(ctx):
     current = ctx.p("current") or ""
-    keys = [k for _, k in SORTS]
+    target = ctx.p("target")
+    sorts = SORTS
+    if target == "section":
+        fields = (ctx.p("fields") or "").split(",")
+        sorts = [(sort_label(""), "")] + [s for s in SORTS if s[1].lstrip("-") in fields]
+    keys = [k for _, k in sorts]
     pre = keys.index(current) if current in keys else 0
-    idx = xbmcgui.Dialog().select("Sort by", [label for label, _ in SORTS], preselect=pre)
+    idx = xbmcgui.Dialog().select("Sort by", [label for label, _ in sorts], preselect=pre)
     if idx < 0:
         return
-    target = ctx.p("target")
+    if target == "section":
+        from granary import mainmenu
+        mainmenu.set_row_sort(ctx.p("row"), keys[idx])
+        xbmc.executebuiltin("Container.Refresh")
+        return
     if target in LIST_SORT_SETTING:
         ku.set_setting(LIST_SORT_SETTING[target], str(idx))
         new_url = items.url(action=target)
@@ -758,7 +882,8 @@ def _run(argv):
     # Menu entries that open dialogs: close the (empty) listing first.
     if action in ("login", "logout", "profile", "settings", "sort", "report", "debug_off",
                   "check_updates", "calendar_filter", "download", "download_delete", "server",
-                  "menu_hide", "menu_restore") + TRAKT_DIALOGS + PARENTAL_DIALOGS:
+                  "menu_hide", "menu_restore", "menu_move", "menu_order", "menu_row_add",
+                  "menu_row_remove") + TRAKT_DIALOGS + PARENTAL_DIALOGS:
         ku.release_settings()       # these can wait on the viewer, and change settings
         _end_if_listing(ctx)
         try:
@@ -831,6 +956,20 @@ def dialog_action(ctx, action):
         menu_hide(ctx.p("key"))
     elif action == "menu_restore":
         menu_restore()
+    elif action in ("menu_move", "menu_order"):
+        from granary import mainmenu
+        if not ctx.client.state.signed_in:
+            ku.notify("Please sign in to Silo")
+        elif action == "menu_move":
+            mainmenu.move(ctx.p("key"), _menu_names(ctx))
+        else:
+            mainmenu.arrange(_menu_names(ctx))
+    elif action == "menu_row_add":
+        from granary import mainmenu
+        mainmenu.add_row(ctx.client.state.get("profile_id"), ctx.p("id"), ctx.p("title"), ctx.p("type"))
+    elif action == "menu_row_remove":
+        from granary import mainmenu
+        mainmenu.remove_row(ctx.client.state.get("profile_id"), ctx.p("id"))
     elif action == "server":
         from granary import servers
         servers.choose()
