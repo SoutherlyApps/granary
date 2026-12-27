@@ -35,6 +35,13 @@
                     <control type="toggle"/>
                 </setting>
             </group>
+            <group id="2" label="30112">
+                <setting id="connect_phone" type="action" label="30113" help="30114">
+                    <level>0</level>
+                    <data>RunPlugin(plugin://plugin.video.granary/?action=connect_phone&amp;back=0)</data>
+                    <control type="button" format="action"><close>true</close></control>
+                </setting>
+            </group>
         </category>
         <category id="playback" label="30200">
             <group id="1" label="30200">

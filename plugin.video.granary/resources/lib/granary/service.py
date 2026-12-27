@@ -11,6 +11,7 @@ import xbmcgui
 
 from granary import kodiutils as ku
 from granary import playback as pb
+from granary import remote
 from granary.api import SiloError
 
 REPORT_EVERY = 10.0  # seconds
@@ -76,6 +77,10 @@ class Session(object):
         self.detached = False
         self.kodi_total = 0.0     # the length Kodi sees, in Silo's timeline
         self.trakt = pending.get("trakt")   # what to name to Trakt (scrobble.info_from_detail)
+        self.about = pending.get("about")   # for the phone remote (remote.describe)
+        self.kodi_tracks = None   # its subtitles, with Kodi's stream numbers
+        self.track_tries = 0
+        self.said = None          # "What did they say?" under way
 
     def next_seq(self):
         self.sequence += 1
@@ -680,8 +685,9 @@ def run():
         parental.apply_home()
     except Exception as exc:  # noqa: BLE001 - never let this stop the service
         ku.log("parental start-up profile failed: %s" % exc)
-    monitor = xbmc.Monitor()
     player = GranaryPlayer()
+    announcer = remote.Announcer()
+    monitor = remote.Listener(player, announcer)
     from granary import downloads
     downloads.Worker(monitor, player).start()
     debug_check_at = time.time() + 15  # let Kodi finish starting up
@@ -728,6 +734,12 @@ def run():
                 except Exception as exc:  # noqa: BLE001 - never stop the service
                     ku.log("skip/up next: %s" % exc)
                 player.report()
+        try:
+            remote.said_tick(player)
+            announcer.now(player)
+            announcer.info()
+        except Exception as exc:  # noqa: BLE001 - never stop the service
+            ku.log("phone remote: %s" % exc)
         if monitor.waitForAbort(1):
             break
     if player.recovery:

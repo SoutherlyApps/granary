@@ -11,6 +11,7 @@ import xbmcplugin
 from granary import items
 from granary import kodiutils as ku
 from granary import playback as pb
+from granary import remote
 from granary.api import SiloError
 
 
@@ -278,10 +279,12 @@ def stop_orphan(client):
         ku.log("could not close unused session: %s" % exc)
 
 
-def play(handle, content_id, ask=False, start=None, kodi_resume=None, auto=False, file_id=None):
+def play(handle, content_id, ask=False, start=None, kodi_resume=None, auto=False, file_id=None,
+         audio=None, subs=None):
     """auto: started by Up Next, so no questions: the usual edition, the best
     version, the profile's audio and subtitles, resuming if already begun.
-    file_id: play that file (picking up after a lost connection)."""
+    file_id: play that file (picking up after a lost connection).
+    audio, subs: tracks chosen on the phone (see remote.py)."""
     client = ku.client()
     stop_orphan(client)
     try:
@@ -321,13 +324,16 @@ def play(handle, content_id, ask=False, start=None, kodi_resume=None, auto=False
     if version is None:
         return _fail(handle)
 
-    audio_choice = sub_choice = None
-    ask_audio = not auto and (ask or ku.setting_int("audio_mode", 0) == 1)
-    ask_subs = not auto and (ask or ku.setting_int("subtitle_mode", 0) == 1)
+    audio_choice = remote.audio_choice(version, audio)
+    sub_choice = remote.subtitle_choice(version, subs)
+    ask_audio = not auto and audio_choice is None and (ask or ku.setting_int("audio_mode", 0) == 1)
+    ask_subs = not auto and sub_choice is None and (ask or ku.setting_int("subtitle_mode", 0) == 1)
     if ask_audio or ask_subs:
-        audio_choice, sub_choice, cancelled = choose_tracks(version, detail, ask_audio, ask_subs)
+        asked_audio, asked_sub, cancelled = choose_tracks(version, detail, ask_audio, ask_subs)
         if cancelled:
             return _fail(handle)
+        audio_choice = asked_audio if ask_audio else audio_choice
+        sub_choice = asked_sub if ask_subs else sub_choice
 
     if auto and start is None:
         ud = detail.get("user_data") or {}
@@ -433,6 +439,7 @@ def play(handle, content_id, ask=False, start=None, kodi_resume=None, auto=False
         "media_type": detail.get("type"),
         "series_title": detail.get("series_title") or "",
         "trakt": scrobble_info(detail),
+        "about": remote.describe(detail, edition, version, plan, lambda choice: subtitle_target(choice, plan)),
     })
     if handle >= 0:
         xbmcplugin.setResolvedUrl(handle, True, li)

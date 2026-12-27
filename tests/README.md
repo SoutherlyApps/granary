@@ -20,6 +20,12 @@ python3 -m unittest tests/test_speed.py -v
 
 The shortcuts that keep browsing quick (settings held for one list, lazy index tables, background upkeep that skips unneeded reads and writes, compressed answers, certificates loaded once) and that they change no answer.
 
+```
+python3 -m unittest tests/test_remote.py -v
+```
+
+What Granary does for the phone app, Granary Remote: tracks chosen in the play link, saying what is playing (and nothing secret), "What did they say?", and the link in the QR code.
+
 ## End-to-end tests against a Silo server
 
 `tests/kodistub/` holds minimal stand-ins for Kodi's `xbmc*` modules. The real add-on code runs unchanged: listings are recorded and dialogs are answered from a scripted queue.
