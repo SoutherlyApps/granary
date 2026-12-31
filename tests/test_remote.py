@@ -156,6 +156,16 @@ class Playing(unittest.TestCase):
         remote.said(self.player)
         self.assertIn(("setSubtitleStream", 2), xbmc.Player.CALLS)
 
+    def test_follows_the_spoken_language_in_a_converted_stream(self):
+        for picked, languages in ((1, ["ger"]), (0, ["eng"]), (None, []), (9, [])):
+            plan = dict(PLAN, protocol="hls", audio_index=picked)
+            about = remote.describe(DETAIL, {"label": "Complete"}, VERSION, plan, lambda c: None)
+            self.assertEqual((about["audio"], about["spoken"]), ([], [remote.pb.lang_key(x) for x in languages]))
+        self.player.session.about["spoken"] = [remote.pb.lang_key("ger")]
+        self.now()
+        remote.said(self.player)
+        self.assertIn(("setSubtitleStream", 2), xbmc.Player.CALLS)
+
     def test_ignores_other_senders(self):
         self.phone.onNotification("someone", "Other.said", "null")
         self.assertEqual(xbmc.Player.CALLS, [])

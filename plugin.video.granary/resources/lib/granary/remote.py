@@ -89,7 +89,10 @@ def describe(detail, edition, version, plan, find_target):
             out["subtitles"].append({"label": pb.lang_name(t.get("language")), "note": subtitle_note(t),
                                      "language": pb.lang_key(t.get("language")), "forced": bool(t.get("forced")),
                                      "sdh": bool(t.get("hearing_impaired")), "target": target})
-    out["spoken"] = [pb.lang_key(a.get("language")) for a in audio] if direct else []
+    if not direct:
+        picked = plan.get("audio_index")
+        audio = audio[picked:picked + 1] if isinstance(picked, int) and picked >= 0 else []
+    out["spoken"] = [pb.lang_key(a.get("language")) for a in audio]
     return out
 
 
