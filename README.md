@@ -206,6 +206,25 @@ Changing the address directly under Settings works too: the old server's sign-in
 
 While a grown-up's profile stays open, anyone can browse and play from it without the PIN, so switch back to the child's profile when you finish watching. The PIN also doesn't lock Kodi itself: someone could still change the server address on Granary's settings page or remove Granary's data. Kodi's own master lock covers that.
 
+## Phone remote
+
+**Granary Remote** is an Android app for choosing a film from the sofa: browse your Silo library on the phone, pick the edition, sound and subtitles there, and it plays on the TV through Granary. While something plays, the phone has pause, skips, the timeline, subtitles and sound, and **What did they say?**, which goes back 10 seconds with subtitles on and hides them again once you're back where you were.
+
+The app is still being tested and can't be downloaded yet. Granary is ready for it from version 1.9.1; if you don't use it, leave this alone and nothing changes.
+
+![Connect a phone, in Granary's settings](docs/kodi-settings.png)
+
+To connect: **Settings → Server → Connect a phone...**, choose **Yes** if Kodi asks about remote control, and scan the QR code with the app. The phone and Kodi need to be on the same network, and the phone signs in to Silo itself.
+
+**Only do this on a network where you trust everyone.** The app uses Kodi's own remote connection (TCP port 9090), which has no password and no encryption:
+
+- Any device on the same network can then control Kodi and see what's playing, including the address of the stream.
+- Don't use it on shared Wi-Fi, such as a share house, hotel or student residence. At home, put visitors on a guest network that can't reach the TV.
+- Never forward port 9090 on your router.
+- To turn it off again: Kodi's **Settings → Services → Control → Allow remote control from applications on other systems**.
+
+Your Silo sign-in never goes over that connection. The QR code holds only the addresses of Kodi and your Silo server, and the TV's name.
+
 ## Downloads
 
 Choose *Download...* in a film's or episode's menu. Granary asks for the version, then the quality (only when the server is allowed to convert), and the first time, a folder: internal storage, a USB drive or a network share. Change it under **Settings → Playback → Downloads**.
@@ -224,6 +243,7 @@ Leave room on the Shield: a 4K original can be 50 GB or more.
 | Section | Setting | Default |
 |---|---|---|
 | Server | Silo server address, Saved servers, Sign in, Switch profile, Sign out (these buttons come back to Settings when done) | |
+| | Connect a phone (see [Phone remote](#phone-remote)) | not connected |
 | Server (expert) | Verify HTTPS certificates | on |
 | Playback | Edition: ask / last watched | ask when there's more than one |
 | | Version: ask / best quality | ask when there's more than one |
@@ -302,6 +322,7 @@ plugin.video.granary/        the add-on (what goes in the zip)
     signin.py     sign-in by code (QR) or password, profile + PIN
     parental.py   parental controls: Silo profile limits, the parental PIN, the start-up profile
     qr.py, qrcodegen.py, qrwindow.py   QR codes drawn on the device (Project Nayuki's encoder, MIT) and the sign-in screen
+    remote.py     what Granary does for the phone app: connect, track choices, what is playing, What did they say?
     trakt.py      Trakt client: device-code sign-in, token refresh, lists (no Kodi imports)
     library.py    the Silo library index Trakt lists are matched against (no Kodi imports)
     mainmenu.py   the main menu's order, Home rows added to it, each row's sort

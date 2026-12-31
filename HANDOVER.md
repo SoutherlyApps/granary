@@ -1,6 +1,6 @@
 # Granary: handover
 
-Read this first in a new session. It covers what Granary is, how to test and release it, the outside services it depends on, the owner's conventions, and what's still open. Last updated 2026-12-25, at **Granary 1.9.0** and **repository add-on 1.0.1**.
+Read this first in a new session. It covers what Granary is, how to test and release it, the outside services it depends on, the owner's conventions, and what's still open. Last updated 2026-12-31, at **Granary 1.9.1** and **repository add-on 1.0.1**.
 
 ## What it is
 
@@ -45,6 +45,7 @@ plugin.video.granary/            the add-on (what ships in the zip)
     scrobble.py     scrobbling queue; failed stops saved and retried
     library.py      Silo library index (Trakt matching) + Silo search fallback
     qr.py, qrcodegen.py (Project Nayuki, MIT), qrwindow.py   QR codes drawn on device
+    remote.py       what Granary Remote, the phone app, needs (see CONTEXT.md)
     report.py, logclean.py, cdn.py   Report a problem, log cleaning, stream source logging
   resources/media/  icon.png (also the icon on Granary's toasts), trakt.png (Trakt's logo, on Trakt
                     toasts; see CONTEXT.md for its source and usage rules), fanart.jpg, menu/
@@ -59,7 +60,7 @@ tests/                           unit + end-to-end tests (see Testing)
 CONTEXT.md                       API decisions and gotchas (see below)
 ```
 
-**`CONTEXT.md`** holds the API decisions and gotchas (editions/versions, direct-play claims, audio and subtitles applied in Kodi, state in `state.json`, sort and filter quirks). It was brought up to date in 1.5.9, and has notes on parental controls (1.6.0), the Trakt logo (1.5.11), Next Up and custom Home rows (1.7.0), and library pages (1.8.0).
+**`CONTEXT.md`** holds the API decisions and gotchas (editions/versions, direct-play claims, audio and subtitles applied in Kodi, state in `state.json`, sort and filter quirks). It was brought up to date in 1.5.9, and has notes on parental controls (1.6.0), the Trakt logo (1.5.11), Next Up and custom Home rows (1.7.0), library pages (1.8.0), and the phone remote (1.9.1).
 
 ## Release
 
@@ -90,7 +91,7 @@ Never put model identifiers anywhere else: not in code, docs or release notes.
   GRANARY_TEST_PROFILE=$(mktemp -d) SILO_URL=http://localhost:8080 SILO_USER=tester SILO_PASS='Granary-Test-2026!' python3 -m unittest tests/test_integration.py
   ```
   They use stand-in Kodi modules (`tests/kodistub`); `GRANARY_TEST_PROFILE` keeps them out of any real Kodi profile. Tests that change the tester account (parental limits, a child profile, Next Up mode, custom rows and a collection) put it back afterwards. Trakt tests use `tests/fake_trakt.py` (set `GRANARY_TRAKT_API`, `GRANARY_TRAKT_CLIENT_ID`, `GRANARY_TRAKT_CLIENT_SECRET`).
-- **Unit tests:** `test_playback` (1 skipped without the silo-server source), `test_api`, `test_logclean`, `test_report`, `test_cdn`, `test_trakt`, `test_service`, `test_scrobble`, `test_qr`, `test_parental`, `test_library`, `test_speed`, `test_menu`. Each runs as `python3 -m unittest tests/<name>.py`. `test_qr` decodes codes when `opencv-python-headless` is installed.
+- **Unit tests:** `test_playback` (1 skipped without the silo-server source), `test_api`, `test_logclean`, `test_report`, `test_cdn`, `test_trakt`, `test_service`, `test_scrobble`, `test_qr`, `test_parental`, `test_library`, `test_speed`, `test_menu`, `test_remote`. Each runs as `python3 -m unittest tests/<name>.py`. `test_qr` decodes codes when `opencv-python-headless` is installed.
 - **Relay tests:** `cd relay && npm install && npm test` (6 tests, fake GitHub, no network).
 - **Real Kodi checks:** `tools/kodi-test.sh` starts a headless Kodi 20 (Ubuntu's package) under `xvfb-run` with Granary linked in from this checkout, JSON-RPC on `localhost:8085` and a PulseAudio null sink (without an audio device Kodi's clock runs freely). `tools/kodi-test.sh signin` signs it in to the Silo test server; `tools/kodi-test.sh rpc Method '{...}'` drives it; run the script again to restart Kodi after changing code. In a fresh container run `apt-get update` first. Useful tricks:
   - **Screenshots:** `tools/kodi-test.sh rpc Input.ExecuteAction '{"action":"screenshot"}'`; the script prints the folder they go to; used to check the parental dialogs and the toast icons.
@@ -146,9 +147,10 @@ It deploys from GitHub `main`. Vercel's **Redeploy** button re-runs the *same* c
 4. **Check 1.6.0 to 1.8.0 on the Shield:** parental controls (limits, PIN, profile at start), the toast icons, Next Up as its own row, and a row of collections, including one of the server's collections (the test server has none), and a library's menu with the owner's own rows and collections (posters, speed in a large library). So far: 1.6.x in the test harness and the headless Kodi 20; 1.7.0 in the test harness only; 1.8.0's menus in both, but no playback from them.
 5. **Speed on the Shield (1.8.1):** compare opening a 50-title page and a long Trakt list with 1.8.0, and look for `sqlite check: ok` in its log (send a report). All timings so far are from a cloud PC.
 6. **Check 1.9.0 on the Shield:** the *Move...* and *Add to main menu* entries in the long-press menu, *Sort:* in a Home row, and the icons of the owner's own Home rows.
-7. **Then tag 2.0.0**, the friends release.
+7. **Granary Remote** (Android app, private repository `SoutherlyApps/granary-remote`): being tested by the owner on Windows; not yet on the Shield. Decide how friends install it, then change "still being tested" in the README and the getting-started guide. Both already carry the warning about Kodi's open connection.
+8. **Then tag 2.0.0**, the friends release.
 
-## Session log, 2026-12-11 to 2026-12-25 (1.5.8 to 1.9.0)
+## Session log, 2026-12-11 to 2026-12-31 (1.5.8 to 1.9.1)
 
 - **1.5.8:** fixes from checking Granary's requests against Silo's API: a long pause no longer ends playback (Silo's paused timeout); a session Silo has forgotten is still followed, saved and scrobbled; TV lists show episodes left; playback survives a reinstalled server.
 - **1.5.9 (#8, issue #9):** the sign-in code follows Silo's deadline once the link is opened; editions in Silo's order; no "Granary failed" notice when Kodi updates Granary while starting (the old service exits quietly); the device field in reports on Android.
@@ -162,6 +164,7 @@ It deploys from GitHub `main`. Vercel's **Redeploy** button re-runs the *same* c
 - **1.8.0 (#19):** a library opens on its own menu: the A–Z list, its collections, and the rows of its page in Silo.
 - **1.8.1:** faster browsing. See "Speed" in CONTEXT.md. The service also logs one `sqlite check:` line about 15 seconds after Kodi starts. The owner calls its speed "great" (2026-12-25).
 - **1.9.0:** asked for by the owner after 1.8.1: main menu order, a Home row in the main menu, a Sort entry in rows, and icons for collections and custom rows. See "Main menu and row sorting" in CONTEXT.md.
+- **1.9.1:** what the phone app needs: Connect a phone, tracks chosen in the play link, what is playing, and What did they say? The owner chose Kodi's open connection over its password web server. New screenshots in the README.
 
 ## Parked ideas
 
