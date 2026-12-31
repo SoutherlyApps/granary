@@ -7,6 +7,7 @@ BUILTINS = []
 JSONRPC_SETTINGS = {"debug.showloginfo": False}
 JSONRPC_CALLS = []
 KODI_SUBTITLES = []   # what Player.GetProperties(subtitles) returns
+PLAYER_PROPS = {}     # anything else it returns
 INFOLABELS = {"System.FriendlyName": "Kodi", "System.BuildVersionShort": "22.0",
               "System.BuildVersion": "22.0 (22.0.0) Git:test", "System.OSVersionInfo": "Android 11",
               "Container.FolderPath": "plugin://plugin.video.granary/"}
@@ -38,12 +39,16 @@ def executeJSONRPC(raw):
     if req["method"] == "Player.GetActivePlayers":
         return json.dumps({"id": 1, "jsonrpc": "2.0", "result": [{"playerid": 1, "type": "video"}]})
     if req["method"] == "Player.GetProperties":
-        return json.dumps({"id": 1, "jsonrpc": "2.0", "result": {"subtitles": KODI_SUBTITLES}})
+        return json.dumps({"id": 1, "jsonrpc": "2.0", "result": dict({"subtitles": KODI_SUBTITLES}, **PLAYER_PROPS)})
     return json.dumps({"id": 1, "jsonrpc": "2.0", "error": {"message": "unsupported"}})
 
 
 def getCondVisibility(cond):
     return CONDITIONS.get(cond, False)
+
+
+def getIPAddress():
+    return "192.168.1.20"
 
 
 def sleep(ms):
@@ -144,6 +149,9 @@ class Player(object):
 
     def stop(self):
         Player.playing = False
+
+    def pause(self):
+        Player.CALLS.append(("pause",))
 
     AUDIO = []
     SUBS = []

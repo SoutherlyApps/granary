@@ -63,6 +63,16 @@ Status: see `HANDOVER.md` for the current version and open items. In use on an N
 - **No Sort entry on `section_type` lists** (the main menu's Continue Watching and Next Up, and widgets made from them).
 - **Row icons** go by `section_type`. A row made in Silo is a `custom_filter` with nothing in the answer about its filter, so one titled "Recently ..." gets the star by its name.
 
+## Phone remote (1.9.1)
+
+`remote.py`, for the Granary Remote app (its own private repository, `SoutherlyApps/granary-remote`).
+
+- It uses Kodi's JSON-RPC on TCP 9090, which has no password. Never put a token, a stream address or the server address in a window property or a message.
+- `granary.info` (version, profile) and `granary.now` (what is playing) are properties of Kodi's Home window; each change is also sent with `JSONRPC.NotifyAll`, whose `data` must be an object, never null.
+- The play link takes `audio=<n>` and `subs=<n>|off`, counted in Silo's own track lists for the chosen file.
+- Turning the connection on over JSON-RPC waits until someone answers Kodi's question on the TV.
+- The app needs `protocol` 1 in `granary.info`. Raise it only for a change that breaks the app.
+
 ## Speed (1.8.1)
 
 Measured on a cloud PC; a Shield is several times slower.

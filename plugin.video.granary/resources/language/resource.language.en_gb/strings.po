@@ -645,3 +645,15 @@ msgstr ""
 msgctxt "#30526"
 msgid "Choose an entry, then where it goes. You can also long-press an entry in the main menu and choose Move. To put one of your Home rows in the main menu, open Home, long-press the row and choose Add to main menu."
 msgstr ""
+
+msgctxt "#30112"
+msgid "Phone"
+msgstr ""
+
+msgctxt "#30113"
+msgid "Connect a phone..."
+msgstr ""
+
+msgctxt "#30114"
+msgid "Shows a QR code for Granary Remote, the phone app. This turns on Kodi's remote connection, which has no password: any device on your home network can then control Kodi. Kodi asks you to confirm."
+msgstr ""

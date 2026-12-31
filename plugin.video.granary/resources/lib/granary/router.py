@@ -809,7 +809,8 @@ def play_download(ctx):
 def play(ctx):
     from granary import player
     player.play(ctx.handle, ctx.p("id"), ask=ctx.p("ask") == "1", start=ctx.p("start"),
-                kodi_resume=ctx.kodi_resume, auto=ctx.p("auto") == "1", file_id=ctx.p("file"))
+                kodi_resume=ctx.kodi_resume, auto=ctx.p("auto") == "1", file_id=ctx.p("file"),
+                audio=ctx.p("audio"), subs=ctx.p("subs"))
 
 
 ROUTES = {
@@ -883,7 +884,7 @@ def _run(argv):
     if action in ("login", "logout", "profile", "settings", "sort", "report", "debug_off",
                   "check_updates", "calendar_filter", "download", "download_delete", "server",
                   "menu_hide", "menu_restore", "menu_move", "menu_order", "menu_row_add",
-                  "menu_row_remove") + TRAKT_DIALOGS + PARENTAL_DIALOGS:
+                  "menu_row_remove", "connect_phone") + TRAKT_DIALOGS + PARENTAL_DIALOGS:
         ku.release_settings()       # these can wait on the viewer, and change settings
         _end_if_listing(ctx)
         try:
@@ -973,6 +974,9 @@ def dialog_action(ctx, action):
     elif action == "server":
         from granary import servers
         servers.choose()
+    elif action == "connect_phone":
+        from granary import remote
+        remote.connect_phone()
     elif action == "calendar_filter":
         choose_calendar_filter()
     elif action == "download":
