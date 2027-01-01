@@ -287,6 +287,24 @@ class Trakt(object):
             r["listed_at"] = r.get("last_collected_at")
         return movies + shows, ("added", "desc")
 
+    def calendar(self, start, days):
+        """The person's own calendar from `start` (YYYY-MM-DD, UTC; at most 33
+        days): episodes ({first_aired, episode, show}) and films ({released,
+        movie}), with `release` saying how a film comes out."""
+        when = "%s/%d" % (start, days)
+        rows = self.get_all("/calendars/my/shows/" + when, extended="full,images")
+        for path, release in (("movies", "cinema"), ("streaming", "digital"), ("dvd", "physical")):
+            try:
+                films = self.get_all("/calendars/my/%s/%s" % (path, when), extended="full,images")
+            except TraktError as exc:
+                if exc.status in (0, 401, 429) or path == "movies":
+                    raise
+                # Digital and disc releases are extras: the rest still shows.
+                self.log("trakt calendar: no %s releases: %s" % (release, exc))
+                continue
+            rows += [dict(r, release=release) for r in films]
+        return rows
+
     def my_lists(self):
         return self.get_all("/users/me/lists")
 

@@ -88,6 +88,15 @@ Measured on a cloud PC; a Shield is several times slower.
 - **Requests to Silo:** gzip is asked for on JSON answers, and the https certificates are loaded once per run instead of per request.
 - **`POST /catalog/items/batch`** (100 cards in one request) can't replace the details Trakt lists and the Calendar read per title: its cards have no `overlay_summary`, so the CC mark and quality flags would go.
 
+## Trakt calendar (since 1.10.0)
+
+- **Requests:** `/calendars/my/shows`, `/movies`, `/streaming` and `/dvd`, each `/{start_date}/{days}` (33 days at most). Granary Remote reads the same four. If the digital or disc one fails, the rest still shows.
+- **Days:** Trakt counts in UTC, so Granary asks for a day more at each end and sorts by this device's days. Films carry a plain date (`released`), not a time.
+- **Every episode is kept:** `trakt.collapse()` folds episodes into their show, so the calendar doesn't use it. Each title is still matched against Silo only once.
+- **No `strptime`:** in Kodi it fails from the second time an add-on runs ("'NoneType' object is not callable"). The first build lost every episode when the calendar was opened again, and Silo's calendar used the same call before 1.10.0 (for events with an air time; seen in the code, not reproduced). Take dates apart by hand, and open a list twice when checking it in Kodi.
+- **Badges** come from `episode_type` (with `extended=full`), and from episode 1 when it's missing.
+- The *Show:* filter works on the rows already read, so changing it asks Trakt nothing.
+
 ## Trakt logo (scrobble toasts)
 
 `plugin.video.granary/resources/media/trakt.png` is Trakt's official logo, added unchanged, and used as the icon of Granary's toasts about Trakt in place of Kodi's plain info icon (since 1.5.11).

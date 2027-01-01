@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "plugin.video.granary", "resources",
 import xbmcgui  # noqa: E402
 
 import fake_trakt  # noqa: E402
-from granary import library, trakt, traktui  # noqa: E402
+from granary import library, trakt, traktcalendar, traktui  # noqa: E402
 from granary.api import SiloError  # noqa: E402
 
 CARDS = [
@@ -261,9 +261,91 @@ class Client(unittest.TestCase):
             self.tc.list_items("", "404")
         self.assertEqual(cm.exception.status, 404)
 
+    def test_calendar_with_and_without_disc_releases(self):
+        self.sign_in()
+        rows = self.tc.calendar("2026-03-09", 16)
+        self.assertEqual([r.get("release") for r in rows], [None] * 3 + ["cinema", "digital"])
+        fake_trakt.STATE.calendar_fails = {"streaming": 500}
+        self.assertEqual([r.get("release") for r in self.tc.calendar("2026-03-09", 16)], [None] * 3 + ["cinema"])
+        fake_trakt.STATE.calendar_fails = {"shows": 503}
+        with self.assertRaises(trakt.TraktError):
+            self.tc.calendar("2026-03-09", 16)
+
     def test_friendly_errors(self):
         self.assertIn("Sign in again", trakt.TraktError(401).friendly)
         self.assertIn("Can't reach Trakt", trakt.TraktError(0, "timed out").friendly)
+
+
+class Calendar(unittest.TestCase):
+    """Trakt's calendar on this device's days (the client is in Client)."""
+
+    def setUp(self):
+        self.tz = os.environ.get("TZ")
+        self.zone("Australia/Sydney")
+
+    def tearDown(self):
+        if self.tz is None:
+            os.environ.pop("TZ", None)
+            time.tzset()
+        else:
+            self.zone(self.tz)
+
+    @staticmethod
+    def zone(name):
+        os.environ["TZ"] = name
+        time.tzset()
+
+    @staticmethod
+    def airing(at, number, season=1, **ep):
+        return {"first_aired": at, "show": {"title": "Loki", "ids": {"trakt": 1}},
+                "episode": dict({"season": season, "number": number, "title": "E%d" % number}, **ep)}
+
+    def listed(self, rows, first, last):
+        import datetime
+        return traktcalendar.events(rows, datetime.date(*first), datetime.date(*last))
+
+    def test_days_are_this_devices(self):
+        rows = [self.airing("2026-12-31T12:59:00.000Z", 1), self.airing("2026-12-31T13:00:00.000Z", 2),
+                self.airing("2027-01-02T12:59:00.000Z", 3), self.airing("2027-01-02T13:00:00.000Z", 4)]
+        got = self.listed(rows, (2027, 1, 1), (2027, 1, 2))
+        self.assertEqual([(e["local_air_date"], e["episode_number"]) for e in got],
+                         [("2027-01-01", 2), ("2027-01-02", 3)])
+        self.zone("America/Los_Angeles")
+        got = self.listed(rows, (2027, 1, 1), (2027, 1, 2))
+        self.assertEqual([e["episode_number"] for e in got], [3, 4])
+
+    def test_every_episode_once_in_order_and_films_after(self):
+        film = {"released": "2027-01-01", "movie": {"title": "Film", "ids": {"trakt": 1}}, "release": "digital"}
+        rows = [film, self.airing("2027-01-01T09:00:00.000Z", 2), self.airing("2027-01-01T08:00:00.000Z", 1),
+                self.airing("2027-01-01T08:00:00.000Z", 1)]
+        got = self.listed(rows, (2027, 1, 1), (2027, 1, 14))
+        self.assertEqual([(e["title"], e.get("episode_number")) for e in got], [("Loki", 1), ("Loki", 2), ("Film", None)])
+
+    def test_badges(self):
+        badge = lambda *a, **k: traktcalendar.event(self.airing("2027-01-01T09:00:00.000Z", *a, **k))["badges"]  # noqa: E731
+        self.assertEqual(badge(1), ["series_premiere"])
+        self.assertEqual(badge(1, season=3), ["season_premiere"])
+        self.assertEqual(badge(1, season=0), [])                     # a special
+        self.assertEqual(badge(8, episode_type="season_finale"), ["finale"])
+        self.assertEqual(badge(8, episode_type="standard"), [])
+
+    def test_times_without_strptime(self):
+        """Kodi breaks strptime from an add-on's second run on."""
+        from granary import agenda
+        self.assertEqual(agenda.local_time({"air_at": "2027-01-01T09:05:00.000Z"}), "20:05")
+        self.assertEqual(agenda.local_time({"air_at": "2027-01-01T20:05:00+11:00"}), "20:05")
+        for odd in ("garbage", "2027-01-01", "", None, 5):
+            self.assertEqual(agenda.local_time({"air_at": odd}), "")
+        lib = os.path.join(HERE, "..", "plugin.video.granary", "resources", "lib", "granary")
+        for name in os.listdir(lib):
+            if name.endswith(".py"):
+                with open(os.path.join(lib, name), encoding="utf-8") as fh:
+                    self.assertNotIn(".strptime(", fh.read(), name)
+
+    def test_odd_rows_are_left_out(self):
+        rows = [None, {}, {"show": {"title": "x"}}, {"movie": {"title": "x"}, "released": None},
+                self.airing("soon", 1), self.airing(None, 2)]
+        self.assertEqual(self.listed(rows, (2027, 1, 1), (2027, 1, 14)), [])
 
 
 class WatchedHistory(unittest.TestCase):

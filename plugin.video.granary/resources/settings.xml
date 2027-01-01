@@ -420,6 +420,11 @@
                     <default>list</default>
                     <control type="edit" format="string"><heading>30609</heading></control>
                 </setting>
+                <setting id="trakt_calendar_filter" type="integer" label="30318">
+                    <level>4</level>
+                    <default>0</default>
+                    <control type="edit" format="integer"/>
+                </setting>
                 <setting id="trakt_sort_lists" type="string" label="30609">
                     <level>4</level>
                     <default>list</default>
