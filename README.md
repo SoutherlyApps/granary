@@ -305,6 +305,7 @@ Behind it is a small web service on Vercel (`relay/`, at https://granary-report.
 - Downloading a whole season at once.
 - Trickplay (seek preview) thumbnails.
 - Changing Trakt lists (watchlist, ratings) from Granary.
+- Your Trakt calendar: planned for the next version ([#24](https://github.com/SoutherlyApps/granary/issues/24)). The *Calendar* in the main menu is Silo's.
 - Watchlist entries for titles that aren't in your library (Silo keeps these separately, by TMDB id).
 - Multi-part movies (CD1/CD2): only the first part plays.
 

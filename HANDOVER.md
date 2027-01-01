@@ -148,7 +148,8 @@ It deploys from GitHub `main`. Vercel's **Redeploy** button re-runs the *same* c
 5. **Speed on the Shield (1.8.1):** compare opening a 50-title page and a long Trakt list with 1.8.0, and look for `sqlite check: ok` in its log (send a report). All timings so far are from a cloud PC.
 6. **Check 1.9.0 on the Shield:** the *Move...* and *Add to main menu* entries in the long-press menu, *Sort:* in a Home row, and the icons of the owner's own Home rows.
 7. **Granary Remote** (Android app, private repository `SoutherlyApps/granary-remote`): being tested by the owner on Windows; not yet on the Shield. Decide how friends install it, then change "still being tested" in the README and the getting-started guide. Both already carry the warning about Kodi's open connection.
-8. **Then tag 2.0.0**, the friends release.
+8. **Trakt calendar, for the next build (#24):** the Trakt menu lacks Trakt's own calendar (the main menu's *Calendar* is Silo's). Asked for by the owner on 2027-01-01, who wants it in the next build and said not to build 1.9.2. Not built; the plan is in the issue.
+9. **Then tag 2.0.0**, the friends release.
 
 ## Session log, 2026-12-11 to 2026-12-31 (1.5.8 to 1.9.1)
 
