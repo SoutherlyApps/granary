@@ -63,7 +63,7 @@ Status: see `HANDOVER.md` for the current version and open items. In use on an N
 - **No Sort entry on `section_type` lists** (the main menu's Continue Watching and Next Up, and widgets made from them).
 - **Row icons** go by `section_type`. A row made in Silo is a `custom_filter` with nothing in the answer about its filter, so one titled "Recently ..." gets the star by its name.
 
-## Phone remote (1.9.1)
+## Phone remote (1.9.1, 1.10.0)
 
 `remote.py`, for the Granary Remote app (its own private repository, `SoutherlyApps/granary-remote`).
 
@@ -71,7 +71,11 @@ Status: see `HANDOVER.md` for the current version and open items. In use on an N
 - `granary.info` (version, profile) and `granary.now` (what is playing) are properties of Kodi's Home window; each change is also sent with `JSONRPC.NotifyAll`, whose `data` must be an object, never null.
 - The play link takes `audio=<n>` and `subs=<n>|off`, counted in Silo's own track lists for the chosen file.
 - Turning the connection on over JSON-RPC waits until someone answers Kodi's question on the TV.
-- The app needs `protocol` 1 in `granary.info`. Raise it only for a change that breaks the app.
+- `protocol` in `granary.info` says what Granary can do for the app: 1 is 1.9.1, 2 (1.10.0) adds moving subtitles. Raise it when the app has to know before offering something.
+- **Moving subtitles** (`subtitleplace.py`) uses Kodi's `subtitles.align` (2 bottom, 4 top) and `subtitles.marginvertical`. In Kodi 20 the words end up 1.2 + 1.5 x margin percent of the screen's height from the edge, also with black bars in the picture. Kodi refuses whole numbers for the margin, and moves only the next line spoken, so Granary draws a sample line while the phone is choosing.
+- Kodi's own two settings are saved before the first move and put back when the film stops, or at the next start if Kodi was killed.
+- Picture subtitles and ASS/SSA bring their own place and can't be moved this way (`fixed`).
+- A control added to Kodi's video window can only be moved or removed through the same `xbmcgui.Window` object.
 
 ## Speed (1.8.1)
 
@@ -83,6 +87,15 @@ Measured on a cloud PC; a Shield is several times slower.
 - **Index upkeep** (`library.refresh`) remembers the file's dates while the service runs, reads the file only when it changed, and writes it only when there are new titles.
 - **Requests to Silo:** gzip is asked for on JSON answers, and the https certificates are loaded once per run instead of per request.
 - **`POST /catalog/items/batch`** (100 cards in one request) can't replace the details Trakt lists and the Calendar read per title: its cards have no `overlay_summary`, so the CC mark and quality flags would go.
+
+## Trakt calendar (since 1.10.0)
+
+- **Requests:** `/calendars/my/shows`, `/movies`, `/streaming` and `/dvd`, each `/{start_date}/{days}` (33 days at most). Granary Remote reads the same four. If the digital or disc one fails, the rest still shows.
+- **Days:** Trakt counts in UTC, so Granary asks for a day more at each end and sorts by this device's days. Films carry a plain date (`released`), not a time.
+- **Every episode is kept:** `trakt.collapse()` folds episodes into their show, so the calendar doesn't use it. Each title is still matched against Silo only once.
+- **No `strptime`:** in Kodi it fails from the second time an add-on runs ("'NoneType' object is not callable"). The first build lost every episode when the calendar was opened again, and Silo's calendar used the same call before 1.10.0 (for events with an air time; seen in the code, not reproduced). Take dates apart by hand, and open a list twice when checking it in Kodi.
+- **Badges** come from `episode_type` (with `extended=full`), and from episode 1 when it's missing.
+- The *Show:* filter works on the rows already read, so changing it asks Trakt nothing.
 
 ## Trakt logo (scrobble toasts)
 

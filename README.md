@@ -80,12 +80,14 @@ What's on **Home** is set in Silo, separately for each profile: open the Silo we
 
 Silo no longer connects to Trakt, so Granary signs in to Trakt itself: *Settings > Trakt > Sign in to Trakt...* shows a QR code of Trakt's activation page and the code to enter there. The sign-in belongs to this Kodi, whichever Silo server or profile is in use. *Settings > Trakt > Use Trakt* switches all of it off (the Trakt menu entry, scrobbling, watched marks) and keeps the sign-in for later.
 
-*Trakt* in the main menu then has your **Watchlist**, **My lists**, **Liked lists** (other people's lists you liked), **Collection**, **Popular** and **Trending lists**, and **Search Trakt lists...** (by name, or paste a trakt.tv list link). Lists open in the order their owner chose on Trakt; **Sort:** at the top changes it (added to the list, added to Silo, on Silo first, title, release date, running time, Trakt rating). The Watchlist, the Collection and other lists each remember their own order. Seasons and episodes on a list show as their series, once.
+*Trakt* in the main menu then has your **Watchlist**, **Calendar**, **My lists**, **Liked lists** (other people's lists you liked), **Collection**, **Popular** and **Trending lists**, and **Search Trakt lists...** (by name, or paste a trakt.tv list link). Lists open in the order their owner chose on Trakt; **Sort:** at the top changes it (added to the list, added to Silo, on Silo first, title, release date, running time, Trakt rating). The Watchlist, the Collection and other lists each remember their own order. Seasons and episodes on a list show as their series, once.
 
 Each title is looked up in your Silo library:
 
 - **White**: it's on Silo. Films play and shows open their seasons, like anywhere else in Granary.
 - **Grey**: it isn't on Silo. Titles not out yet show their date (*out 14 Mar 2027*). Choosing one shows its details, and offers **Request on Silo** when your server takes requests (also in the long-press menu).
+
+**Calendar** is your own Trakt calendar: coming episodes of the shows you watch or have on your Trakt watchlist, and films from your Trakt watchlist as they reach cinemas, digital or disc. It shows two weeks at a time (*« Earlier* / *Later »*), by this device's time zone, and **Show:** narrows it to episodes, new shows and seasons, finales or films. A film on Silo plays; an episode opens its show's seasons. Shows you've hidden from the calendar on Trakt stay hidden. The *Calendar* in the main menu is a separate one, from Silo.
 
 Matching uses TMDB for films and TVDB for shows, then the other ids (TMDB, IMDb), then the exact title and year (*The Beast* isn't *Beast*), then the title without a leading The/A/An (a year either side, or no year on Silo's side, when only one title fits). Titles still not found are looked up with Silo's own search, by name, then name and year. The log notes how each search match was made, and the first few titles not found with what Silo's search returned, so Report a problem shows why a title stayed grey. The list title shows how many are on Silo (*Trakt Watchlist - 42 of 120 on Silo*). Trakt lists are kept for 10 minutes. The Silo library index is built by Granary's background service while nothing plays (a library of tens of thousands of titles takes a few minutes; a small one is read on the spot); after that only newly added titles are fetched, hourly, and it's rebuilt weekly. Until it exists, lists use Silo's search alone. Titles found by search are remembered for a day, titles not found for an hour. *Reload from Trakt* in the long-press menu reads the lists again and fetches new titles.
 
@@ -208,7 +210,7 @@ While a grown-up's profile stays open, anyone can browse and play from it withou
 
 ## Phone remote
 
-**Granary Remote** is an Android app for choosing a film from the sofa: browse your Silo library on the phone, pick the edition, sound and subtitles there, and it plays on the TV through Granary. While something plays, the phone has pause, skips, the timeline, subtitles and sound, and **What did they say?**, which goes back 10 seconds with subtitles on and hides them again once you're back where you were.
+**Granary Remote** is an Android app for choosing a film from the sofa: browse your Silo library on the phone, pick the edition, sound and subtitles there, and it plays on the TV through Granary. While something plays, the phone has pause, skips, the timeline, subtitles and sound, and **What did they say?**, which goes back 10 seconds with subtitles on and hides them again once you're back where you were. From Granary 1.10.0 it can also move subtitles off a film's black bars, remembered for each film or series.
 
 The app is still being tested and can't be downloaded yet. Granary is ready for it from version 1.9.1; if you don't use it, leave this alone and nothing changes.
 
@@ -323,10 +325,12 @@ plugin.video.granary/        the add-on (what goes in the zip)
     parental.py   parental controls: Silo profile limits, the parental PIN, the start-up profile
     qr.py, qrcodegen.py, qrwindow.py   QR codes drawn on the device (Project Nayuki's encoder, MIT) and the sign-in screen
     remote.py     what Granary does for the phone app: connect, track choices, what is playing, What did they say?
+    subtitleplace.py  moves subtitles where the phone says, and puts Kodi's own place back
     trakt.py      Trakt client: device-code sign-in, token refresh, lists (no Kodi imports)
     library.py    the Silo library index Trakt lists are matched against (no Kodi imports)
     mainmenu.py   the main menu's order, Home rows added to it, each row's sort
     traktui.py    the Trakt menu, grey entries, sorting and Request on Silo
+    traktcalendar.py  the Trakt menu's Calendar
     traktwatched.py  the Trakt watched tick: history kept on the device, matched to Silo titles
     scrobble.py   scrobbling to Trakt: start/pause/stop in the background, stops kept while offline
     trakt_app.py  Granary's Trakt app client ID (and secret, for older Trakt apps); without it the Trakt menu is hidden

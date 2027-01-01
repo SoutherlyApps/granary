@@ -822,6 +822,7 @@ ROUTES = {
     "calendar": calendar, "downloads": downloads_list, "play_download": play_download,
     "trakt": lambda ctx: _traktui().menu(ctx), "trakt_lists": lambda ctx: _traktui().lists(ctx),
     "trakt_list": lambda ctx: _traktui().list_items(ctx),
+    "trakt_calendar": lambda ctx: _traktcalendar().show(ctx),
 }
 
 
@@ -830,8 +831,13 @@ def _traktui():
     return traktui
 
 
+def _traktcalendar():
+    from granary import traktcalendar
+    return traktcalendar
+
+
 TRAKT_DIALOGS = ("trakt_signin", "trakt_signout", "trakt_missing", "trakt_request", "trakt_reload", "trakt_info",
-                 "trakt_sort")
+                 "trakt_sort", "trakt_calendar_filter")
 
 
 def trakt_dialog(ctx, action):
@@ -852,6 +858,8 @@ def trakt_dialog(ctx, action):
             tu.reload()
         elif action == "trakt_sort":
             tu.choose_sort(ctx)
+        elif action == "trakt_calendar_filter":
+            _traktcalendar().choose_filter()
         elif action == "trakt_info":
             tu.not_configured_dialog()
     except trakt.NotConfigured:

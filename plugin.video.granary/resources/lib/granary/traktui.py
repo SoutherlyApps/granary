@@ -365,7 +365,10 @@ def grey_entry(kind, media, today, can_request, watched=False):
     cm.append(("Reload from Trakt", items.run_plugin(action="trakt_reload")))
     li.addContextMenuItems(cm)
     li.setProperty("granary.on_silo", "false")
-    return items.url(**params), li, True
+    # Not a folder: Kodi would load the list again when it's chosen, and
+    # missing() couldn't open the details of the title that was selected.
+    li.setProperty("IsPlayable", "false")
+    return items.url(**params), li, False
 
 
 def on_silo_entry(card, detail, silo, kind=None, media=None):
@@ -614,6 +617,9 @@ def menu(ctx):
         items.folder_item("Watchlist", "trakt_list", "DefaultPlaylist.png",
                           "Your Trakt watchlist. White titles are on Silo; grey ones aren't (yet).",
                           kind="watchlist"),
+        items.folder_item("Calendar", "trakt_calendar", "calendar",
+                          "Coming episodes of the shows you watch, and films on your watchlist, from your Trakt "
+                          "calendar."),
         items.folder_item("My lists", "trakt_lists", "DefaultVideoPlaylists.png", "Lists you made on Trakt.",
                           kind="mine"),
         items.folder_item("Liked lists", "trakt_lists", "DefaultFavourites.png",

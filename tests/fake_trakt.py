@@ -5,6 +5,7 @@ some match by id, one only by title and year, one by a year off by one, and
 some aren't in the library at all.
 """
 
+import datetime
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -43,6 +44,21 @@ WATCHLIST = [
      "movie": movie("PCM Film", 2016, "2016-02-01", tmdb=999999)},
 ]
 
+# Times are UTC. Two episodes of a show on Silo, one of a show that isn't.
+CALENDAR = {
+    "shows": [
+        {"first_aired": "2026-03-10T10:00:00.000Z", "show": show("Sample Show", 2021, "2021-01-01T00:00:00.000Z", tvdb=900003),
+         "episode": {"season": 1, "number": 2, "title": "Second", "episode_type": "standard"}},
+        {"first_aired": "2026-03-11T10:00:00.000Z", "show": show("Sample Show", 2021, "2021-01-01T00:00:00.000Z", tvdb=900003),
+         "episode": {"season": 2, "number": 1, "title": "Third", "episode_type": "season_premiere"}},
+        {"first_aired": "2026-03-12T10:00:00.000Z",
+         "show": dict(show("Elsewhere Show", 2026, "2026-03-12T10:00:00.000Z", tvdb=777), ids={"trakt": 78, "tvdb": 777}),
+         "episode": {"season": 1, "number": 8, "title": "Goodbye", "episode_type": "season_finale"}}],
+    "movies": [{"released": "2026-03-11", "movie": movie("Sample Film", 2020, "2020-05-01", tmdb=900001)}],
+    "streaming": [{"released": "2026-03-13", "movie": movie("Missing Classic", 1999, "1999-10-15", tmdb=555002)}],
+    "dvd": [],
+}
+
 MY_LISTS = [{"name": "Weekend", "description": "For Saturday.", "item_count": 2, "privacy": "private",
              "ids": {"trakt": 11, "slug": "weekend"}, "user": {"username": "tester", "ids": {"slug": "tester"}}}]
 LIKED = [{"liked_at": "2026-01-01T00:00:00.000Z", "type": "list",
@@ -77,6 +93,7 @@ class State(object):
         self.scrobbles = []          # (action, body)
         self.history = []            # bodies sent to /sync/history
         self.fail_with = None        # e.g. 503: Trakt down
+        self.calendar_fails = {}     # {"dvd": 500}: that calendar answers with an error
         self.conflict = False        # 409 on the next scrobble  # None: an app without a secret (PKCE-era Trakt apps)
 
 
@@ -178,6 +195,14 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/shows/77/seasons":
             return self._send(200, [{"number": 0, "aired_episodes": 0}, {"number": 1, "aired_episodes": 2},
                                     {"number": 2, "aired_episodes": 1}])
+        if path.startswith("/calendars/my/"):
+            kind, start, days = path[len("/calendars/my/"):].split("/")
+            if kind in STATE.calendar_fails:
+                return self._send(STATE.calendar_fails[kind])
+            first = datetime.date(*[int(x) for x in start.split("-")])
+            last = first + datetime.timedelta(days=int(days) - 1)
+            return self._send(200, [r for r in CALENDAR[kind] if first.isoformat()
+                                    <= (r.get("first_aired") or r.get("released"))[:10] <= last.isoformat()])
         if path == "/sync/watchlist":
             return self._paged(WATCHLIST, qs, sort=STATE.sort)
         if path == "/sync/collection/movies":

@@ -1312,8 +1312,38 @@ class GranaryEndToEnd(unittest.TestCase):
             self.assertIn("Container.Refresh", xbmc.BUILTINS[-1])
 
             run("trakt")
-            self.assertEqual(labels()[:4], ["Watchlist", "My lists", "Liked lists", "Collection"])
+            self.assertEqual(labels()[:4], ["Watchlist", "Calendar", "My lists", "Liked lists"])
             self.assertEqual(xbmcplugin.DIR["category"], "Trakt - tester")
+
+            # Trakt's own calendar: every episode, and films, matched against Silo.
+            run("trakt_calendar", start="2026-03-09")
+            lbls = [l.getLabel() for _, l, _ in xbmcplugin.DIR["items"]]
+            self.assertEqual(len(lbls), 8, lbls)
+            self.assertEqual(lbls[0], "[B]Show:[/B] Everything")
+            self.assertIn("Sample Show \u00b7 S01E02 \u00b7 Second", lbls[2])
+            self.assertIn("Sample Show \u00b7 S02E01 \u00b7 Third", lbls[3])
+            self.assertIn("Season premiere", lbls[3])
+            self.assertIn("Sample Film", lbls[4])
+            self.assertIn("In cinemas", lbls[4])
+            self.assertTrue(lbls[5].startswith("[COLOR FF8A8A8A]") and "Elsewhere Show" in lbls[5], lbls)
+            self.assertTrue(lbls[6].startswith("[COLOR FF8A8A8A]") and "Digital release" in lbls[6], lbls)
+            from granary import traktwatched
+            self.assertTrue(lbls[2].endswith(traktwatched.mark()))           # that episode is watched, not the next
+            self.assertFalse(lbls[3].endswith(traktwatched.mark()))
+            dirs = xbmcplugin.DIR["items"]
+            self.assertEqual(params_of(dirs[2][0]), {"action": "seasons", "id": "series-tvdb-900003"})
+            self.assertEqual(params_of(dirs[4][0]), {"action": "play", "id": "movie-tmdb-900001"})
+            self.assertEqual(dirs[4][1].getProperty("IsPlayable"), "true")
+            self.assertEqual(params_of(dirs[5][0])["action"], "trakt_missing")
+            self.assertIn("start=2026-02-23", dirs[1][0])
+            self.assertIn("start=2026-03-23", dirs[7][0])
+            answer(3)
+            run("trakt_calendar_filter")
+            run("trakt_calendar", start="2026-03-09")
+            self.assertEqual(len(xbmcplugin.DIR["items"]), 4)                # the finale only
+            xbmcaddon.SETTINGS["trakt_calendar_filter"] = "0"
+            run("trakt_calendar", start="2025-01-01")
+            self.assertIn("Nothing on your Trakt calendar from 01 Jan to 14 Jan", xbmcplugin.DIR["items"][2][1].getLabel())
 
             # The watchlist, in the owner's order (title here), matched against Silo.
             run("trakt_list", kind="watchlist")
@@ -1339,7 +1369,7 @@ class GranaryEndToEnd(unittest.TestCase):
             self.assertEqual(params_of(entries[5][0]), {"action": "seasons", "id": "series-tvdb-900003"})
             self.assertTrue(entries[4][1].tag.data.get("plot"))       # Silo's full details
             grey_url, grey, folder = entries[1]
-            self.assertTrue(folder)
+            self.assertFalse(folder)             # chosen without the list loading again
             self.assertEqual(grey.getProperty("granary.on_silo"), "false")
             self.assertIn("Out 14 Mar 2099", grey.tag.data["plot"])
             self.assertEqual(grey.art.get("poster"), "https://media.example/FutureFilm-poster.jpg")

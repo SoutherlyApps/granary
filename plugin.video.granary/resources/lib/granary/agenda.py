@@ -21,7 +21,7 @@ FILTERS = [        # (label, Silo filter)
     ("Trending", "trending"),
 ]
 BADGES = {"series_premiere": "Series premiere", "season_premiere": "Season premiere", "finale": "Finale",
-          "digital": "Digital release", "physical": "Disc release"}
+          "digital": "Digital release", "physical": "Disc release", "cinema": "In cinemas"}
 
 
 def current_filter():
@@ -81,7 +81,9 @@ def local_time(event):
     if not at or not isinstance(at, str):
         return ""
     try:
-        stamp = datetime.datetime.strptime(at[:19].replace(" ", "T"), "%Y-%m-%dT%H:%M:%S")
+        # Not strptime: in Kodi it breaks from the second time an add-on runs
+        # ("'NoneType' object is not callable"), and the row with it.
+        stamp = datetime.datetime(*[int(at[a:b]) for a, b in ((0, 4), (5, 7), (8, 10), (11, 13), (14, 16))])
         if at.endswith("Z") or at[19:].startswith("+00"):
             stamp = stamp.replace(tzinfo=datetime.timezone.utc).astimezone()
         return stamp.strftime("%H:%M")
