@@ -11,6 +11,7 @@ stream addresses, no server address.
   Silo's terms, and each change is also pushed as Kodi's "Other.now" message;
 - "What did they say?": the phone sends "Other.said", and the service goes
   back ten seconds with subtitles until the film is back where it was.
+- where the subtitles sit: the phone sends "Other.place" (subtitleplace.py).
 """
 
 import json
@@ -20,13 +21,14 @@ import xbmc
 
 from granary import kodiutils as ku
 from granary import playback as pb
+from granary import subtitleplace
 
 NOW_PROP = "granary.now"
 INFO_PROP = "granary.info"
 PHONE_PROP = "granary.phone"
 FROM_PHONE = "granary-remote"      # the sender name in the phone's messages
 FROM_GRANARY = "granary"
-PROTOCOL = 1
+PROTOCOL = 2           # 2: "Other.place", `place`, and `fixed` on subtitles
 SAID_BACK = 10.0
 PORT = 9090            # fixed in Kodi (services.esport is the event server's, not this)
 INFO_EVERY = 5          # seconds between looks at who is signed in
@@ -88,7 +90,8 @@ def describe(detail, edition, version, plan, find_target):
         if target:
             out["subtitles"].append({"label": pb.lang_name(t.get("language")), "note": subtitle_note(t),
                                      "language": pb.lang_key(t.get("language")), "forced": bool(t.get("forced")),
-                                     "sdh": bool(t.get("hearing_impaired")), "target": target})
+                                     "sdh": bool(t.get("hearing_impaired")),
+                                     "fixed": subtitleplace.is_fixed(t), "target": target})
     if not direct:
         picked = plan.get("audio_index")
         audio = audio[picked:picked + 1] if isinstance(picked, int) and picked >= 0 else []
@@ -149,7 +152,7 @@ class Announcer(object):
         about.update(
             protocol=PROTOCOL, content_id=s.content_id, file_id=str(s.file_id or ""), type=s.media_type,
             offset=s.offset, duration=s.duration or s.kodi_total, subtitles=s.kodi_tracks or [],
-            said=bool(s.said),
+            said=bool(s.said), place=subtitleplace.saved(s),
             segments=[{"kind": m["kind"], "start": m["start"], "end": m["end"]}
                       for m in (s.skip.segments if s.skip else [])],
             next=next_up(s))
@@ -165,7 +168,8 @@ class Announcer(object):
             match = player.pick_subtitle(t["target"], kodi)
             if match is not None:
                 out.append({"index": match["index"], "label": t["label"], "note": t["note"],
-                            "language": t["language"], "forced": t["forced"], "sdh": t["sdh"]})
+                            "language": t["language"], "forced": t["forced"], "sdh": t["sdh"],
+                            "fixed": bool(t.get("fixed"))})
         if len(out) < len(s.about.get("subtitles") or []) and s.track_tries < 10:
             s.track_tries += 1
             return None
@@ -253,6 +257,7 @@ class Listener(xbmc.Monitor):
         super(Listener, self).__init__()
         self.player = player
         self.announcer = announcer
+        self.place = subtitleplace.Place()
 
     def onNotification(self, sender, method, data):
         if sender != FROM_PHONE:
@@ -260,6 +265,9 @@ class Listener(xbmc.Monitor):
         try:
             if method == "Other.said":
                 said(self.player)
+                self.announcer.now(self.player)
+            elif method == "Other.place":
+                self.place.asked(self.player.session, json.loads(data or "{}"))
                 self.announcer.now(self.player)
             elif method == "Other.hello":
                 name = str((json.loads(data or "{}") or {}).get("name") or "Phone")[:60]

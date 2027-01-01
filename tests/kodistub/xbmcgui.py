@@ -130,6 +130,20 @@ class DialogProgressBG(object):
 
 class Window(object):
     PROPS = {}
+    CONTROLS = []       # what add-on code has put on any window
+
+    def getWidth(self):
+        return 1920
+
+    def getHeight(self):
+        return 1080
+
+    def addControls(self, controls):
+        Window.CONTROLS.extend(controls)
+
+    def removeControls(self, controls):
+        for c in controls:
+            Window.CONTROLS.remove(c)
 
     def __init__(self, wid=10000):
         pass
@@ -153,6 +167,9 @@ class Action(object):
 
 
 class _Control(object):
+    def setPosition(self, x, y):
+        self.position = (x, y)
+
     def __init__(self, *args, **kwargs):
         self.args, self.kwargs = args, kwargs
         self.label = args[4] if len(args) > 4 and isinstance(args[4], str) else ""

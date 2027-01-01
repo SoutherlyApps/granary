@@ -1,6 +1,6 @@
 # Granary: handover
 
-Read this first in a new session. It covers what Granary is, how to test and release it, the outside services it depends on, the owner's conventions, and what's still open. Last updated 2026-12-31, at **Granary 1.9.1** and **repository add-on 1.0.1**.
+Read this first in a new session. It covers what Granary is, how to test and release it, the outside services it depends on, the owner's conventions, and what's still open. Last updated 2026-12-31, at **Granary 1.9.1** (1.10.0 on a branch, being tried by the owner) and **repository add-on 1.0.1**.
 
 ## What it is
 
@@ -46,6 +46,7 @@ plugin.video.granary/            the add-on (what ships in the zip)
     library.py      Silo library index (Trakt matching) + Silo search fallback
     qr.py, qrcodegen.py (Project Nayuki, MIT), qrwindow.py   QR codes drawn on device
     remote.py       what Granary Remote, the phone app, needs (see CONTEXT.md)
+    subtitleplace.py  moves subtitles where the phone says, and puts Kodi's own place back
     report.py, logclean.py, cdn.py   Report a problem, log cleaning, stream source logging
   resources/media/  icon.png (also the icon on Granary's toasts), trakt.png (Trakt's logo, on Trakt
                     toasts; see CONTEXT.md for its source and usage rules), fanart.jpg, menu/
@@ -60,7 +61,7 @@ tests/                           unit + end-to-end tests (see Testing)
 CONTEXT.md                       API decisions and gotchas (see below)
 ```
 
-**`CONTEXT.md`** holds the API decisions and gotchas (editions/versions, direct-play claims, audio and subtitles applied in Kodi, state in `state.json`, sort and filter quirks). It was brought up to date in 1.5.9, and has notes on parental controls (1.6.0), the Trakt logo (1.5.11), Next Up and custom Home rows (1.7.0), library pages (1.8.0), and the phone remote (1.9.1).
+**`CONTEXT.md`** holds the API decisions and gotchas (editions/versions, direct-play claims, audio and subtitles applied in Kodi, state in `state.json`, sort and filter quirks). It was brought up to date in 1.5.9, and has notes on parental controls (1.6.0), the Trakt logo (1.5.11), Next Up and custom Home rows (1.7.0), library pages (1.8.0), and the phone remote (1.9.1, 1.10.0).
 
 ## Release
 
@@ -165,6 +166,7 @@ It deploys from GitHub `main`. Vercel's **Redeploy** button re-runs the *same* c
 - **1.8.1:** faster browsing. See "Speed" in CONTEXT.md. The service also logs one `sqlite check:` line about 15 seconds after Kodi starts. The owner calls its speed "great" (2026-12-25).
 - **1.9.0:** asked for by the owner after 1.8.1: main menu order, a Home row in the main menu, a Sort entry in rows, and icons for collections and custom rows. See "Main menu and row sorting" in CONTEXT.md.
 - **1.9.1:** what the phone app needs: Connect a phone, tracks chosen in the play link, what is playing, and What did they say? The owner chose Kodi's open connection over its password web server. New screenshots in the README.
+- **1.10.0 (not released; waits for the owner to try it with Granary Remote 0.3.0):** moving subtitles from the phone, and What did they say? in the right language when Silo converts the film.
 
 ## Parked ideas
 

@@ -20,7 +20,7 @@ import xbmcgui  # noqa: E402
 
 from granary import kodiutils as ku  # noqa: E402
 from granary import player as pl  # noqa: E402
-from granary import remote, service  # noqa: E402
+from granary import remote, service, subtitleplace  # noqa: E402
 
 VERSION = {
     "file_id": 42, "duration": 7200,
@@ -55,7 +55,9 @@ class PlayLink(unittest.TestCase):
             self.assertIsNone(remote.subtitle_choice(VERSION, bad))
 
 
-class Playing(unittest.TestCase):
+class Film(unittest.TestCase):
+    """A film on the TV, and a phone listening."""
+
     def setUp(self):
         about = remote.describe(DETAIL, {"label": "Complete"}, VERSION, PLAN, lambda c: pl.subtitle_target(c, PLAN))
         self.player = service.GranaryPlayer()
@@ -85,6 +87,8 @@ class Playing(unittest.TestCase):
     def pushed(self):
         return [c["params"]["message"] for c in xbmc.JSONRPC_CALLS if c["method"] == "JSONRPC.NotifyAll"]
 
+
+class Playing(Film):
     def test_says_what_is_playing_with_kodis_numbers(self):
         now = self.now()
         self.assertEqual((now["content_id"], now["edition"], now["title"]), ("movie-1", "Complete", "Metropolis"))
@@ -169,6 +173,70 @@ class Playing(unittest.TestCase):
     def test_ignores_other_senders(self):
         self.phone.onNotification("someone", "Other.said", "null")
         self.assertEqual(xbmc.Player.CALLS, [])
+
+
+class Place(Film):
+    """Where the subtitles sit (subtitleplace.py)."""
+
+    def setUp(self):
+        super(Place, self).setUp()
+        if os.path.exists(subtitleplace._path()):
+            os.remove(subtitleplace._path())
+        xbmc.JSONRPC_SETTINGS.update({subtitleplace.ALIGN: 1, subtitleplace.MARGIN: 4.95})
+        del xbmcgui.Window.CONTROLS[:]
+
+    def ask(self, **data):
+        self.phone.onNotification("granary-remote", "Other.place", json.dumps(data))
+
+    def kodi(self):
+        return xbmc.JSONRPC_SETTINGS[subtitleplace.ALIGN], round(xbmc.JSONRPC_SETTINGS[subtitleplace.MARGIN], 2)
+
+    def test_moves_keeps_and_puts_back(self):
+        self.ask(edge="bottom", at=21.4, bars=12.8, done=True)
+        self.assertEqual(self.kodi(), (2, 13.45))
+        self.assertEqual(self.now()["place"], {"edge": "bottom", "at": 21.4, "bars": 12.8})
+        self.ask(edge="top", at=8.6, bars=0, done=True)
+        self.assertEqual(self.kodi(), (4, 4.95))
+        self.phone.place.tick(None)                     # the film ended
+        self.assertEqual(self.kodi(), (1, 4.95))
+        again = service.Session({"content_id": "movie-1", "about": {}, "url": "x"})
+        again.about = self.player.session.about
+        self.phone.place.tick(again)                    # the same film another day
+        self.assertEqual(self.kodi(), (4, 4.95))
+        again.content_id, again.place = "movie-2", False
+        self.phone.place.tick(again)                    # and then a different one
+        self.assertEqual(self.kodi(), (1, 4.95))
+
+    def test_a_series_shares_its_place(self):
+        self.player.session.about["series_id"] = "series-1"
+        self.ask(edge="bottom", at=14, bars=5.6, done=True)
+        other = service.Session({"content_id": "ep-2", "about": dict(self.player.session.about), "url": "x"})
+        self.assertEqual(subtitleplace.saved(other)["at"], 14)
+
+    def test_put_back_after_kodi_closed_mid_film(self):
+        self.ask(edge="top", at=14, done=True)
+        remote.Listener(self.player, self.announcer).place.tick(None)      # a new start
+        self.assertEqual(self.kodi(), (1, 4.95))
+
+    def test_sample_line_while_moving(self):
+        self.ask(edge="bottom", at=20, done=False)
+        self.ask(edge="bottom", at=30, done=False)
+        self.assertEqual(len(xbmcgui.Window.CONTROLS), 2)
+        self.assertEqual(xbmcgui.Window.CONTROLS[0].position[1], 1080 - 324 - 64)
+        self.assertEqual(self.kodi(), (1, 4.95))        # Kodi's own only once let go
+        self.phone.place.sample.until = 0               # the phone went quiet
+        self.phone.place.tick(self.player.session)
+        self.assertEqual(xbmcgui.Window.CONTROLS, [])
+
+    def test_nonsense_is_ignored(self):
+        for data in ({}, {"edge": "left", "at": 3}, {"edge": "top", "at": "x"}, {"edge": "top", "at": 300}):
+            self.ask(done=True, **data)
+        self.assertEqual(self.kodi(), (1, 4.95))
+
+    def test_subtitles_that_cant_move(self):
+        self.assertEqual([subtitleplace.is_fixed({"codec": c}) for c in
+                          ("hdmv_pgs_subtitle", "PGS", "dvd_subtitle", "ass", "subrip", "webvtt", "mov_text", None)],
+                         [True] * 4 + [False] * 4)
 
 
 class Connect(unittest.TestCase):
