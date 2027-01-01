@@ -63,7 +63,7 @@ Status: see `HANDOVER.md` for the current version and open items. In use on an N
 - **No Sort entry on `section_type` lists** (the main menu's Continue Watching and Next Up, and widgets made from them).
 - **Row icons** go by `section_type`. A row made in Silo is a `custom_filter` with nothing in the answer about its filter, so one titled "Recently ..." gets the star by its name.
 
-## Phone remote (1.9.1)
+## Phone remote (1.9.1, 1.10.0)
 
 `remote.py`, for the Granary Remote app (its own private repository, `SoutherlyApps/granary-remote`).
 
@@ -71,7 +71,11 @@ Status: see `HANDOVER.md` for the current version and open items. In use on an N
 - `granary.info` (version, profile) and `granary.now` (what is playing) are properties of Kodi's Home window; each change is also sent with `JSONRPC.NotifyAll`, whose `data` must be an object, never null.
 - The play link takes `audio=<n>` and `subs=<n>|off`, counted in Silo's own track lists for the chosen file.
 - Turning the connection on over JSON-RPC waits until someone answers Kodi's question on the TV.
-- The app needs `protocol` 1 in `granary.info`. Raise it only for a change that breaks the app.
+- `protocol` in `granary.info` says what Granary can do for the app: 1 is 1.9.1, 2 (1.10.0) adds moving subtitles. Raise it when the app has to know before offering something.
+- **Moving subtitles** (`subtitleplace.py`) uses Kodi's `subtitles.align` (2 bottom, 4 top) and `subtitles.marginvertical`. In Kodi 20 the words end up 1.2 + 1.5 x margin percent of the screen's height from the edge, also with black bars in the picture. Kodi refuses whole numbers for the margin, and moves only the next line spoken, so Granary draws a sample line while the phone is choosing.
+- Kodi's own two settings are saved before the first move and put back when the film stops, or at the next start if Kodi was killed.
+- Picture subtitles and ASS/SSA bring their own place and can't be moved this way (`fixed`).
+- A control added to Kodi's video window can only be moved or removed through the same `xbmcgui.Window` object.
 
 ## Speed (1.8.1)
 

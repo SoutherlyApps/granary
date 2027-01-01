@@ -208,7 +208,7 @@ While a grown-up's profile stays open, anyone can browse and play from it withou
 
 ## Phone remote
 
-**Granary Remote** is an Android app for choosing a film from the sofa: browse your Silo library on the phone, pick the edition, sound and subtitles there, and it plays on the TV through Granary. While something plays, the phone has pause, skips, the timeline, subtitles and sound, and **What did they say?**, which goes back 10 seconds with subtitles on and hides them again once you're back where you were.
+**Granary Remote** is an Android app for choosing a film from the sofa: browse your Silo library on the phone, pick the edition, sound and subtitles there, and it plays on the TV through Granary. While something plays, the phone has pause, skips, the timeline, subtitles and sound, and **What did they say?**, which goes back 10 seconds with subtitles on and hides them again once you're back where you were. From Granary 1.10.0 it can also move subtitles off a film's black bars, remembered for each film or series.
 
 The app is still being tested and can't be downloaded yet. Granary is ready for it from version 1.9.1; if you don't use it, leave this alone and nothing changes.
 
@@ -324,6 +324,7 @@ plugin.video.granary/        the add-on (what goes in the zip)
     parental.py   parental controls: Silo profile limits, the parental PIN, the start-up profile
     qr.py, qrcodegen.py, qrwindow.py   QR codes drawn on the device (Project Nayuki's encoder, MIT) and the sign-in screen
     remote.py     what Granary does for the phone app: connect, track choices, what is playing, What did they say?
+    subtitleplace.py  moves subtitles where the phone says, and puts Kodi's own place back
     trakt.py      Trakt client: device-code sign-in, token refresh, lists (no Kodi imports)
     library.py    the Silo library index Trakt lists are matched against (no Kodi imports)
     mainmenu.py   the main menu's order, Home rows added to it, each row's sort

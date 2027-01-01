@@ -81,6 +81,7 @@ class Session(object):
         self.kodi_tracks = None   # its subtitles, with Kodi's stream numbers
         self.track_tries = 0
         self.said = None          # "What did they say?" under way
+        self.place = False        # where its subtitles sit; False until looked up (subtitleplace)
 
     def next_seq(self):
         self.sequence += 1
@@ -736,6 +737,7 @@ def run():
                 player.report()
         try:
             remote.said_tick(player)
+            monitor.place.tick(player.session)
             announcer.now(player)
             announcer.info()
         except Exception as exc:  # noqa: BLE001 - never stop the service
@@ -745,4 +747,5 @@ def run():
     if player.recovery:
         player.recovery.close()
     player.finish()
+    monitor.place.tick(None)
     ku.log("service stopped")
